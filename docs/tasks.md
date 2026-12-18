@@ -25,9 +25,9 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ### Kategorie, sortowanie
 - [x] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.
-- [ ] **T-09** Widok pogrupowany: sekcje zwijane, licznik kupione/wszystkie, wybór sortowania. FR-6, FR-7.
-- [ ] **T-10** Zarządzanie kategoriami: dodaj, zmień nazwę, usuń (produkty → „Inne"), kolejność (przyciski ↑↓). FR-5.
-- [ ] **T-11** Filtr (wszystkie/do kupienia/kupione) i wyszukiwanie po nazwie. FR-8.
+- [x] **T-09** Widok pogrupowany: sekcje zwijane, licznik kupione/wszystkie, wybór sortowania. FR-6, FR-7.
+- [x] **T-10** Zarządzanie kategoriami: dodaj, zmień nazwę, usuń (produkty → „Inne"), kolejność (przyciski ↑↓). FR-5.
+- [x] **T-11** Filtr (wszystkie/do kupienia/kupione) i wyszukiwanie po nazwie. FR-8.
 
 ### Reset i kopia zapasowa
 - [ ] **T-12** 🔍 Logika `reset.ts` (tryby A i B) z testami jednostkowymi + dialog „Nowy miesiąc" z potwierdzeniem i cofnięciem (przez `bulkApply`). FR-10.

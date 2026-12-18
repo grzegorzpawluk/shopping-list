@@ -3,10 +3,17 @@ import { Button } from '../../components/Button'
 import { Toast } from '../../components/Toast'
 import type { Item } from '../../data/types'
 import type { ListRepository } from '../../data/repository'
+import { groupItemsByCategory } from '../../lib/group'
+import { normalizeName } from '../../lib/normalize'
+import { sortItems, type ItemSortMode } from '../../lib/sort'
 import { strings } from '../../lib/strings'
 import { useActions } from '../useActions'
+import { CategoryManager } from '../categories/CategoryManager'
+import { useCategories } from '../categories/hooks/useCategories'
 import { EditItemSheet } from './EditItemSheet'
 import { useItems } from './hooks/useItems'
+
+type ItemFilter = 'all' | 'toBuy' | 'bought'
 
 interface ItemListProps {
   repository?: ListRepository
@@ -158,9 +165,17 @@ function ItemRow({
 
 export function ItemList({ repository }: ItemListProps) {
   const { data: items, hasError, isLoading } = useItems(repository)
+  const categoriesQuery = useCategories(repository)
   const actions = useActions(repository)
   const [actionError, setActionError] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false)
+  const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<string>>(
+    () => new Set(),
+  )
+  const [filter, setFilter] = useState<ItemFilter>('all')
+  const [search, setSearch] = useState('')
+  const [sortMode, setSortMode] = useState<ItemSortMode>('category')
   const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([])
   const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const closeEditSheet = useCallback(() => setEditingItem(null), [])
@@ -250,7 +265,7 @@ export function ItemList({ repository }: ItemListProps) {
     }
   }
 
-  if (isLoading) {
+  if (isLoading || categoriesQuery.isLoading) {
     return <p role="status">{strings.loadingItems}</p>
   }
 
@@ -258,11 +273,39 @@ export function ItemList({ repository }: ItemListProps) {
     return <p role="alert">{strings.itemsUnavailable}</p>
   }
 
+  if (categoriesQuery.hasError || !categoriesQuery.data) {
+    return <p role="alert">{strings.categoriesUnavailable}</p>
+  }
+
+  const categories = categoriesQuery.data
+  const normalizedSearch = normalizeName(search)
+  const visibleItems = items.filter((item) => {
+    const matchesFilter =
+      filter === 'all' ||
+      (filter === 'toBuy' && !item.checked) ||
+      (filter === 'bought' && item.checked)
+    return matchesFilter && normalizeName(item.name).includes(normalizedSearch)
+  })
+  const groups = groupItemsByCategory(
+    sortItems(visibleItems, categories, sortMode),
+  )
+  const categoriesById = new Map(
+    categories.map((category) => [category.id, category]),
+  )
+
   return (
     <section aria-labelledby="items-heading" className="mx-auto max-w-xl px-4">
-      <h2 className="mb-3 text-lg font-semibold" id="items-heading">
-        {strings.itemsSection}
-      </h2>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold" id="items-heading">
+          {strings.itemsSection}
+        </h2>
+        <Button
+          onClick={() => setCategoryManagerOpen(true)}
+          variant="secondary"
+        >
+          {strings.categoryManager}
+        </Button>
+      </div>
       {undoEntries.length > 0 && (
         <div className="mb-3 space-y-2">
           {undoEntries.map((entry) => (
@@ -279,18 +322,146 @@ export function ItemList({ repository }: ItemListProps) {
           {strings.emptyList}
         </p>
       ) : (
-        <ul aria-label={strings.itemsList} className="space-y-2">
-          {items.map((item) => (
-            <ItemRow
-              item={item}
-              key={`${item.id}:${item.checked}`}
-              onDelete={(selectedItem) => void handleDelete(selectedItem)}
-              onEdit={setEditingItem}
-              onToggle={handleToggle}
-              onQuantityChange={handleQuantityChange}
-            />
-          ))}
-        </ul>
+        <>
+          <div className="mb-4 space-y-3">
+            <label className="block">
+              <span className="sr-only">{strings.searchItems}</span>
+              <input
+                aria-label={strings.searchItems}
+                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder={strings.searchItems}
+                type="search"
+                value={search}
+              />
+            </label>
+
+            <fieldset className="flex flex-wrap gap-2">
+              <legend className="sr-only">{strings.itemFilter}</legend>
+              {(
+                [
+                  ['all', strings.filterAll],
+                  ['toBuy', strings.filterToBuy],
+                  ['bought', strings.filterBought],
+                ] as const
+              ).map(([value, label]) => (
+                <label
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-700 ${
+                    filter === value
+                      ? 'border-blue-700 bg-blue-50 dark:bg-blue-950'
+                      : 'border-slate-300 dark:border-slate-600'
+                  }`}
+                  key={value}
+                >
+                  <input
+                    checked={filter === value}
+                    className="size-4 accent-blue-700"
+                    name="item-filter"
+                    onChange={() => setFilter(value)}
+                    type="radio"
+                    value={value}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+
+            <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+              <span>{strings.sortBy}</span>
+              <select
+                aria-label={strings.sortBy}
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+                onChange={(event) => {
+                  if (
+                    event.currentTarget.value === 'category' ||
+                    event.currentTarget.value === 'name' ||
+                    event.currentTarget.value === 'createdAt'
+                  ) {
+                    setSortMode(event.currentTarget.value)
+                  }
+                }}
+                value={sortMode}
+              >
+                <option value="category">{strings.sortByCategory}</option>
+                <option value="name">{strings.sortByName}</option>
+                <option value="createdAt">{strings.sortByCreatedAt}</option>
+              </select>
+            </label>
+          </div>
+
+          {groups.length === 0 ? (
+            <p className="text-slate-600 dark:text-slate-300" role="status">
+              {strings.noMatchingItems}
+            </p>
+          ) : (
+            <div aria-label={strings.itemsList} className="space-y-4">
+              {groups.map((group) => {
+                const category = categoriesById.get(group.categoryId)
+                const categoryName = category?.name ?? strings.unknownCategory
+                const isCollapsed = collapsedCategoryIds.has(group.categoryId)
+                const checkedCount = group.items.filter(
+                  (item) => item.checked,
+                ).length
+                const listId = `items-${group.categoryId}`
+
+                return (
+                  <section
+                    aria-labelledby={`heading-${group.categoryId}`}
+                    className="space-y-2"
+                    key={group.categoryId}
+                  >
+                    <h3 id={`heading-${group.categoryId}`}>
+                      <Button
+                        aria-controls={listId}
+                        aria-expanded={!isCollapsed}
+                        className="flex w-full items-center justify-between gap-2 text-left"
+                        onClick={() =>
+                          setCollapsedCategoryIds((current) => {
+                            const next = new Set(current)
+                            if (next.has(group.categoryId)) {
+                              next.delete(group.categoryId)
+                            } else {
+                              next.add(group.categoryId)
+                            }
+                            return next
+                          })
+                        }
+                        variant="secondary"
+                      >
+                        <span>{categoryName}</span>
+                        <span className="text-sm font-normal">
+                          {strings.categoryCount(
+                            checkedCount,
+                            group.items.length,
+                          )}
+                        </span>
+                      </Button>
+                    </h3>
+                    <ul
+                      aria-label={`${categoryName} — ${strings.itemsList}`}
+                      className="space-y-2"
+                      hidden={isCollapsed}
+                      id={listId}
+                    >
+                      {group.items.map((item) => (
+                        <ItemRow
+                          item={item}
+                          key={`${item.id}:${item.checked}`}
+                          onDelete={(selectedItem) =>
+                            void handleDelete(selectedItem)
+                          }
+                          onEdit={setEditingItem}
+                          onToggle={handleToggle}
+                          onQuantityChange={handleQuantityChange}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
       {actionError && (
         <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
@@ -303,6 +474,13 @@ export function ItemList({ repository }: ItemListProps) {
           key={editingItem.id}
           onMergeUndo={(undoItems, message) => scheduleUndo(undoItems, message)}
           onClose={closeEditSheet}
+          repository={repository}
+        />
+      )}
+      {categoryManagerOpen && (
+        <CategoryManager
+          onClose={() => setCategoryManagerOpen(false)}
+          open={categoryManagerOpen}
           repository={repository}
         />
       )}

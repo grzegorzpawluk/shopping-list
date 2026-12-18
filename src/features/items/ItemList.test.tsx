@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -74,6 +75,176 @@ describe('ItemList', () => {
     render(<ItemList repository={repository} />)
 
     expect(await screen.findByText(strings.emptyList)).toBeInTheDocument()
+  })
+
+  it('groups products with counts, keeps purchased products last, and collapses sections', async () => {
+    const user = userEvent.setup()
+    const categories = await repository.getCategories()
+    const dairy = categories.find((category) => category.name === 'Nabiał')
+    const produce = categories.find(
+      (category) => category.name === 'Warzywa i owoce',
+    )
+    if (!dairy || !produce) {
+      throw new Error('Expected seeded categories.')
+    }
+
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-first',
+      name: 'Zmywak',
+      categoryId: dairy.id,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-second',
+      name: 'Jajka',
+      categoryId: dairy.id,
+      createdAt: 2,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-checked',
+      name: 'Mleko',
+      categoryId: dairy.id,
+      checked: true,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-produce',
+      name: 'Jabłko',
+      categoryId: produce.id,
+    })
+
+    render(<ItemList repository={repository} />)
+    const dairySection = await screen.findByRole('button', {
+      name: /Nabiał/,
+    })
+    expect(screen.getByText('1/3 kupione')).toBeInTheDocument()
+
+    const headings = screen.getAllByRole('heading', { level: 3 })
+    expect(headings[0]).toHaveTextContent('Warzywa i owoce')
+    expect(headings[1]).toHaveTextContent('Nabiał')
+    const dairyList = screen.getByRole('list', {
+      name: `Nabiał — ${strings.itemsList}`,
+    })
+    expect(
+      within(dairyList)
+        .getAllByRole('checkbox')
+        .map((checkbox) => checkbox.getAttribute('aria-label')),
+    ).toEqual([
+      strings.markAsBought('Zmywak'),
+      strings.markAsBought('Jajka'),
+      strings.markAsToBuy('Mleko'),
+    ])
+
+    await user.click(dairySection)
+    expect(dairySection).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.queryByRole('checkbox', {
+        name: strings.markAsToBuy('Mleko'),
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('combines accent-insensitive search with the purchased filter', async () => {
+    const user = userEvent.setup()
+    const categories = await repository.getCategories()
+    const dairy = categories.find((category) => category.name === 'Nabiał')
+    if (!dairy) {
+      throw new Error('The default "Nabiał" category was not seeded.')
+    }
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-milk',
+      name: 'Mléko',
+      categoryId: dairy.id,
+      checked: true,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-flour',
+      name: 'Mąka',
+      categoryId: dairy.id,
+    })
+
+    render(<ItemList repository={repository} />)
+    const search = await screen.findByRole('searchbox', {
+      name: strings.searchItems,
+    })
+    await user.type(search, 'mleko')
+
+    expect(
+      screen.getByRole('checkbox', {
+        name: strings.markAsToBuy('Mléko'),
+      }),
+    ).toBeChecked()
+    expect(
+      screen.queryByRole('checkbox', { name: strings.markAsBought('Mąka') }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('radio', { name: strings.filterToBuy }))
+    expect(screen.getByText(strings.noMatchingItems)).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: strings.filterBought }))
+    expect(
+      screen.getByRole('checkbox', {
+        name: strings.markAsToBuy('Mléko'),
+      }),
+    ).toBeChecked()
+  })
+
+  it('sorts products alphabetically while leaving purchased products last', async () => {
+    const user = userEvent.setup()
+    const categories = await repository.getCategories()
+    const dairy = categories.find((category) => category.name === 'Nabiał')
+    if (!dairy) {
+      throw new Error('The default "Nabiał" category was not seeded.')
+    }
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-z',
+      name: 'Zmywak',
+      categoryId: dairy.id,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-a',
+      name: 'Jajka',
+      categoryId: dairy.id,
+      createdAt: 2,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-bought',
+      name: 'Mleko',
+      categoryId: dairy.id,
+      checked: true,
+    })
+
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought('Zmywak'),
+    })
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: strings.sortBy }),
+      'name',
+    )
+
+    const dairyList = screen.getByRole('list', {
+      name: `Nabiał — ${strings.itemsList}`,
+    })
+    expect(
+      within(dairyList)
+        .getAllByRole('listitem')
+        .map((row) =>
+          row
+            .querySelector('input[type="checkbox"]')
+            ?.getAttribute('aria-label'),
+        ),
+    ).toEqual([
+      strings.markAsBought('Jajka'),
+      strings.markAsBought('Zmywak'),
+      strings.markAsToBuy('Mleko'),
+    ])
   })
 
   it('toggles a product and restores its checked state after remount', async () => {
