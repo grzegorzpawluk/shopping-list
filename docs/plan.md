@@ -37,9 +37,20 @@ src/
 ## 3. Interfejs repozytorium (szkic)
 
 ```ts
+type RepositoryErrorHandler = (error: unknown) => void;
+
 interface ListRepository {
-  subscribeItems(cb: (items: Item[]) => void): () => void;
-  subscribeCategories(cb: (c: Category[]) => void): () => void;
+  initialize(): Promise<void>;
+  getItems(): Promise<Item[]>;
+  getCategories(): Promise<Category[]>;
+  subscribeItems(
+    cb: (items: Item[]) => void,
+    onError: RepositoryErrorHandler
+  ): () => void;
+  subscribeCategories(
+    cb: (c: Category[]) => void,
+    onError: RepositoryErrorHandler
+  ): () => void;
   upsertItem(item: Item): Promise<void>;
   softDeleteItem(id: string): Promise<void>;
   upsertCategory(c: Category): Promise<void>;
@@ -48,7 +59,9 @@ interface ListRepository {
 }
 ```
 
-Hooki (`useItems`, `useCategories`, `useActions`) opakowują repozytorium; komponenty znają tylko hooki.
+Hooki (`useItems`, `useCategories`, `useActions`) opakowują repozytorium; odczyty
+`getItems` i `getCategories` są zapytaniami `useLiveQuery`. Komponenty znają tylko
+hooki, a błędy subskrypcji mają jawny handler.
 
 ## 4. Fazy
 

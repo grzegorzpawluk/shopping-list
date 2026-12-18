@@ -11,9 +11,9 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 ### Fundament
 - [x] **T-01** Szkielet: `npm create vite@latest` (React + TS), Tailwind, ESLint, Prettier, Vitest + RTL; skrypty `lint`, `typecheck`, `test`; strict TS.
   *Akceptacja:* `npm run dev`, `lint`, `typecheck`, `test` działają (jeden przykładowy test).
-- [ ] **T-02** Typy domenowe (`src/data/types.ts`), interfejs `ListRepository`, `DexieRepository`, seed domyślnych kategorii przy pierwszym uruchomieniu. 
+- [x] **T-02** Typy domenowe (`src/data/types.ts`), interfejs `ListRepository`, `DexieRepository`, seed domyślnych kategorii przy pierwszym uruchomieniu.
   *Akceptacja:* testy repozytorium (upsert, soft delete, subskrypcja); seed nie dubluje kategorii. FR: model danych.
-- [ ] **T-03** Hooki `useItems`, `useCategories`, `useActions` + wspólne komponenty UI (Button, Sheet, Dialog, Toast z akcją „Cofnij").
+- [x] **T-03** Hooki `useItems`, `useCategories`, `useActions` + wspólne komponenty UI (Button, Sheet, Dialog, Toast z akcją „Cofnij").
 
 ### Produkty
 - [ ] **T-04** Dodawanie produktu (pasek na dole, Enter dodaje i zostawia fokus). FR-1.
