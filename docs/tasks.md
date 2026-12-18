@@ -20,8 +20,8 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-05** Lista produktów + odznaczanie (kupione przekreślone, trwałe po odświeżeniu). FR-4.
 - [x] **T-06** Zmiana ilości +/− i edycja produktu w arkuszu (nazwa, ilość, jednostka, kategoria, `recurring`). FR-2, FR-3, FR-9.
 - [x] **T-07** Usuwanie z cofnięciem (soft delete + Toast). FR-2.
-- [ ] **T-07a** Logika duplikatów (funkcje czyste + testy): `normalizeName()`, `convertUnit()` (g↔kg, ml↔l), `findDuplicate(items, name)`, `mergeQty(existing, incoming)` zwracające wynik lub „niewspółmierne". Testy: wielkość liter, spacje, diakrytyki, 1 l + 2 l = 3 l, 500 g + 1 kg → 1,5 kg przy istniejącym kg, szt + kg → niewspółmierne, produkt usunięty nie jest duplikatem. FR-1a.
-- [ ] **T-07b** 🔍 Integracja duplikatów w UI: dialog przy dodawaniu (poprawka do T-04), dialog przy zmianie nazwy w edycji (poprawka do T-06), scalenie przez `bulkApply` (jeden produkt zaktualizowany, drugi soft-deleted), obsługa kupionego duplikatu (przywrócenie), wariant bez sumowania dla niewspółmiernych jednostek, cofnięcie przez Toast. FR-1a.
+- [x] **T-07a** Logika duplikatów (funkcje czyste + testy): `normalizeName()`, `convertUnit()` (g↔kg, ml↔l), `findDuplicate(items, name)`, `mergeQty(existing, incoming)` zwracające wynik lub „niewspółmierne". Testy: wielkość liter, spacje, diakrytyki, 1 l + 2 l = 3 l, 500 g + 1 kg → 1,5 kg przy istniejącym kg, szt + kg → niewspółmierne, produkt usunięty nie jest duplikatem. FR-1a.
+- [x] **T-07b** 🔍 Integracja duplikatów w UI: dialog przy dodawaniu (poprawka do T-04), dialog przy zmianie nazwy w edycji (poprawka do T-06), scalenie przez `bulkApply` (jeden produkt zaktualizowany, drugi soft-deleted), obsługa kupionego duplikatu (przywrócenie), wariant bez sumowania dla niewspółmiernych jednostek, cofnięcie przez Toast. FR-1a.
 
 ### Kategorie, sortowanie
 - [ ] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.

@@ -219,6 +219,125 @@ describe('ItemList', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('merges an edited name into a purchased duplicate and can undo the merge', async () => {
+    const user = userEvent.setup()
+    const existing = await saveItem({
+      id: 'existing-item',
+      name: 'Mleko',
+      qty: 1,
+      unit: 'l',
+      checked: true,
+    })
+    const edited = await saveItem({
+      id: 'edited-item',
+      name: 'Jogurt',
+      qty: 2,
+      unit: 'l',
+    })
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsToBuy(existing.name),
+    })
+    await user.click(
+      screen.getByRole('button', { name: strings.editItem(edited.name) }),
+    )
+
+    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    await user.clear(nameInput)
+    await user.type(nameInput, 'mleko')
+    await user.click(screen.getByRole('button', { name: strings.saveItem }))
+    expect(
+      await screen.findByRole('dialog', {
+        name: strings.duplicateTitle(
+          existing.name,
+          existing.qty,
+          existing.unit,
+        ),
+      }),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.restoreAndMerge }),
+    )
+
+    await waitFor(async () => {
+      const savedItems = await repository.getItems()
+      expect(savedItems.find(({ id }) => id === existing.id)).toMatchObject({
+        qty: 3,
+        checked: false,
+        deletedAt: null,
+      })
+      expect(savedItems.find(({ id }) => id === edited.id)).toMatchObject({
+        deletedAt: expect.any(Number),
+      })
+    })
+    await user.click(screen.getByRole('button', { name: strings.undo }))
+    await waitFor(async () => {
+      const savedItems = await repository.getItems()
+      expect(savedItems.find(({ id }) => id === existing.id)).toMatchObject({
+        qty: 1,
+        checked: true,
+        deletedAt: null,
+      })
+      expect(savedItems.find(({ id }) => id === edited.id)).toMatchObject({
+        name: edited.name,
+        qty: edited.qty,
+        deletedAt: null,
+      })
+    })
+  })
+
+  it('saves an edited duplicate separately when the units are incompatible', async () => {
+    const user = userEvent.setup()
+    const existing = await saveItem({
+      id: 'existing-item',
+      name: 'Mleko',
+      qty: 1,
+      unit: 'kg',
+    })
+    const edited = await saveItem({
+      id: 'edited-item',
+      name: 'Jogurt',
+      qty: 2,
+      unit: 'szt',
+    })
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(existing.name),
+    })
+    await user.click(
+      screen.getByRole('button', { name: strings.editItem(edited.name) }),
+    )
+    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    await user.clear(nameInput)
+    await user.type(nameInput, 'mleko')
+    await user.click(screen.getByRole('button', { name: strings.saveItem }))
+
+    expect(
+      await screen.findByText(
+        strings.duplicateIncompatibleUnits(edited.unit, existing.unit),
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.saveSeparately }),
+    )
+
+    await waitFor(async () => {
+      const savedItems = await repository.getItems()
+      expect(savedItems.find(({ id }) => id === existing.id)).toMatchObject({
+        name: existing.name,
+        qty: existing.qty,
+        unit: existing.unit,
+        deletedAt: null,
+      })
+      expect(savedItems.find(({ id }) => id === edited.id)).toMatchObject({
+        name: 'mleko',
+        qty: edited.qty,
+        unit: edited.unit,
+        deletedAt: null,
+      })
+    })
+  })
+
   it('soft-deletes products and restores each from its undo toast', async () => {
     const user = userEvent.setup()
     const firstItem = await saveItem()

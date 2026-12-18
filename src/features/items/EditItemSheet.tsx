@@ -3,22 +3,33 @@ import { Button } from '../../components/Button'
 import { Sheet } from '../../components/Sheet'
 import type { ListRepository } from '../../data/repository'
 import type { Item, Unit } from '../../data/types'
+import { findDuplicate, mergeQty } from '../../lib/duplicates'
 import { strings, unitOptions } from '../../lib/strings'
 import { useActions } from '../useActions'
 import { useCategories } from '../categories/hooks/useCategories'
+import { DuplicateDialog } from './DuplicateDialog'
+import { useItems } from './hooks/useItems'
 
 interface EditItemSheetProps {
   item: Item
   repository?: ListRepository
   onClose: () => void
+  onMergeUndo: (items: Item[], message: string) => void
+}
+
+interface PendingDuplicate {
+  existing: Item
+  incoming: Item
 }
 
 export function EditItemSheet({
   item,
   repository,
   onClose,
+  onMergeUndo,
 }: EditItemSheetProps) {
   const categories = useCategories(repository)
+  const items = useItems(repository)
   const actions = useActions(repository)
   const [name, setName] = useState(item.name)
   const [quantity, setQuantity] = useState(String(item.qty))
@@ -27,9 +38,12 @@ export function EditItemSheet({
   const [recurring, setRecurring] = useState(item.recurring)
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [pendingDuplicate, setPendingDuplicate] =
+    useState<PendingDuplicate | null>(null)
   const categoriesUnavailable =
     categories.hasError ||
     (!categories.isLoading && (categories.data?.length ?? 0) === 0)
+  const itemsUnavailable = items.hasError || (!items.isLoading && !items.data)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -51,23 +65,44 @@ export function EditItemSheet({
       return
     }
 
+    if (itemsUnavailable || items.isLoading) {
+      setError(strings.itemsUnavailable)
+      return
+    }
+
     if (!categories.data?.some((category) => category.id === categoryId)) {
       setError(strings.categoriesUnavailable)
       return
     }
 
+    const updatedItem: Item = {
+      ...item,
+      name: trimmedName,
+      qty: parsedQuantity,
+      unit,
+      categoryId,
+      recurring,
+      updatedAt: Date.now(),
+    }
+    const duplicate = findDuplicate(
+      items.data ?? [],
+      updatedItem.name,
+      updatedItem.id,
+    )
+    if (duplicate) {
+      setPendingDuplicate({ existing: duplicate, incoming: updatedItem })
+      setError(null)
+      return
+    }
+
+    await saveItem(updatedItem)
+  }
+
+  async function saveItem(updatedItem: Item) {
     setIsSaving(true)
     setError(null)
     try {
-      await actions.upsertItem({
-        ...item,
-        name: trimmedName,
-        qty: parsedQuantity,
-        unit,
-        categoryId,
-        recurring,
-        updatedAt: Date.now(),
-      })
+      await actions.upsertItem(updatedItem)
       onClose()
     } catch (saveError: unknown) {
       setError(
@@ -77,6 +112,70 @@ export function EditItemSheet({
       setIsSaving(false)
     }
   }
+
+  async function handleMergeDuplicate() {
+    if (!pendingDuplicate) {
+      return
+    }
+
+    const result = mergeQty(
+      pendingDuplicate.existing,
+      pendingDuplicate.incoming,
+    )
+    if (result.kind !== 'merged') {
+      return
+    }
+
+    const timestamp = Date.now()
+    const existingBeforeMerge = pendingDuplicate.existing
+    const editedBeforeMerge = item
+    setIsSaving(true)
+    setError(null)
+    try {
+      await actions.bulkApply({
+        items: [
+          {
+            ...existingBeforeMerge,
+            qty: result.qty,
+            checked: false,
+            updatedAt: timestamp,
+          },
+          {
+            ...pendingDuplicate.incoming,
+            deletedAt: timestamp,
+            updatedAt: timestamp,
+          },
+        ],
+      })
+      onMergeUndo(
+        [existingBeforeMerge, editedBeforeMerge],
+        strings.itemMerged(existingBeforeMerge.name),
+      )
+      onClose()
+    } catch (mergeError: unknown) {
+      setError(
+        mergeError instanceof Error
+          ? mergeError.message
+          : strings.itemMergeFailed,
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function handleSaveSeparately() {
+    if (!pendingDuplicate) {
+      return
+    }
+
+    const incoming = pendingDuplicate.incoming
+    setPendingDuplicate(null)
+    await saveItem(incoming)
+  }
+
+  const mergeResult = pendingDuplicate
+    ? mergeQty(pendingDuplicate.existing, pendingDuplicate.incoming)
+    : null
 
   return (
     <Sheet open onClose={onClose} title={strings.editItemTitle(item.name)}>
@@ -174,20 +273,44 @@ export function EditItemSheet({
           {strings.recurring}
         </label>
 
-        {(error || categoriesUnavailable) && (
+        {(error || categoriesUnavailable || itemsUnavailable) && (
           <p className="text-sm text-red-700 dark:text-red-300" role="alert">
-            {categoriesUnavailable ? strings.categoriesUnavailable : error}
+            {categoriesUnavailable
+              ? strings.categoriesUnavailable
+              : itemsUnavailable
+                ? strings.itemsUnavailable
+                : error}
           </p>
         )}
 
         <Button
           className="w-full"
-          disabled={isSaving || categories.isLoading || categoriesUnavailable}
+          disabled={
+            isSaving ||
+            categories.isLoading ||
+            categoriesUnavailable ||
+            items.isLoading ||
+            itemsUnavailable
+          }
           type="submit"
         >
           {isSaving ? strings.savingItem : strings.saveItem}
         </Button>
       </form>
+      {pendingDuplicate && mergeResult && (
+        <DuplicateDialog
+          error={error}
+          existing={pendingDuplicate.existing}
+          incoming={pendingDuplicate.incoming}
+          isSaving={isSaving}
+          mergeLabel={strings.mergeProducts}
+          mergeResult={mergeResult}
+          onCancel={() => setPendingDuplicate(null)}
+          onMerge={() => void handleMergeDuplicate()}
+          onSeparate={() => void handleSaveSeparately()}
+          separateLabel={strings.saveSeparately}
+        />
+      )}
     </Sheet>
   )
 }

@@ -3,10 +3,39 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ShoppingListDatabase } from '../../data/db'
 import { DexieRepository } from '../../data/dexieRepository'
+import type { Item } from '../../data/types'
+import { strings } from '../../lib/strings'
 import { AddItemBar } from './AddItemBar'
 
 let database: ShoppingListDatabase
 let repository: DexieRepository
+
+async function saveItem(overrides: Partial<Item> = {}): Promise<Item> {
+  await repository.initialize()
+  const categories = await repository.getCategories()
+  const otherCategory = categories.find(
+    (category) => category.name === strings.otherCategory,
+  )
+  if (!otherCategory) {
+    throw new Error('The default "Inne" category was not seeded.')
+  }
+
+  const item: Item = {
+    id: 'existing-item',
+    name: 'Mleko',
+    qty: 1,
+    unit: 'l',
+    categoryId: otherCategory.id,
+    checked: false,
+    recurring: false,
+    createdAt: 1,
+    updatedAt: 1,
+    deletedAt: null,
+    ...overrides,
+  }
+  await repository.upsertItem(item)
+  return item
+}
 
 beforeEach(() => {
   database = new ShoppingListDatabase(
@@ -125,5 +154,157 @@ describe('AddItemBar', () => {
     await expect(repository.getItems()).resolves.toMatchObject([
       { name: 'Ser', qty: 2.5, unit: 'kg', categoryId: dairyCategory.id },
     ])
+  })
+
+  it('restores and merges a purchased duplicate, with undo', async () => {
+    const user = userEvent.setup()
+    const existing = await saveItem({ checked: true })
+    render(<AddItemBar repository={repository} />)
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: strings.addItem }),
+      ).toBeEnabled(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: strings.addItemOptions }),
+    )
+    await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
+    await user.type(
+      screen.getByRole('spinbutton', { name: strings.quantity }),
+      '2',
+    )
+    await user.selectOptions(screen.getByLabelText(strings.unit), 'l')
+    await user.type(
+      screen.getByRole('textbox', { name: strings.itemName }),
+      ' mleko  {Enter}',
+    )
+
+    expect(
+      await screen.findByRole('dialog', {
+        name: strings.duplicateTitle(
+          existing.name,
+          existing.qty,
+          existing.unit,
+        ),
+      }),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.restoreAndMerge }),
+    )
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: existing.id, qty: 3, checked: false, deletedAt: null },
+      ]),
+    )
+
+    await user.click(screen.getByRole('button', { name: strings.undo }))
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: existing.id, qty: 1, checked: true, deletedAt: null },
+      ]),
+    )
+  })
+
+  it('offers adding separately without summing incomparable units', async () => {
+    const user = userEvent.setup()
+    await saveItem({ unit: 'kg' })
+    render(<AddItemBar repository={repository} />)
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: strings.addItem }),
+      ).toBeEnabled(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: strings.addItemOptions }),
+    )
+    await user.selectOptions(screen.getByLabelText(strings.unit), 'szt')
+    await user.type(
+      screen.getByRole('textbox', { name: strings.itemName }),
+      'mleko{Enter}',
+    )
+
+    expect(
+      await screen.findByText(strings.duplicateIncompatibleUnits('szt', 'kg')),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: strings.addToExisting }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.addSeparately }),
+    )
+    await waitFor(async () => {
+      const savedItems = await repository.getItems()
+      expect(savedItems).toHaveLength(2)
+      expect(savedItems.find(({ id }) => id === 'existing-item')).toMatchObject(
+        { qty: 1, unit: 'kg', deletedAt: null },
+      )
+      expect(savedItems.find(({ id }) => id !== 'existing-item')).toMatchObject(
+        { name: 'mleko', qty: 1, unit: 'szt', deletedAt: null },
+      )
+    })
+  })
+
+  it('converts an incoming quantity to the existing unit before merging', async () => {
+    const user = userEvent.setup()
+    const existing = await saveItem({ qty: 1, unit: 'kg' })
+    render(<AddItemBar repository={repository} />)
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: strings.addItem }),
+      ).toBeEnabled(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: strings.addItemOptions }),
+    )
+    await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
+    await user.type(
+      screen.getByRole('spinbutton', { name: strings.quantity }),
+      '500',
+    )
+    await user.selectOptions(screen.getByLabelText(strings.unit), 'g')
+    await user.type(
+      screen.getByRole('textbox', { name: strings.itemName }),
+      'Mleko{Enter}',
+    )
+
+    expect(
+      await screen.findByText(strings.duplicateCombinedQuantity(1.5, 'kg')),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.addToExisting }),
+    )
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: existing.id, qty: 1.5, unit: 'kg' },
+      ]),
+    )
+  })
+
+  it('cancels duplicate resolution without writing the incoming product', async () => {
+    const user = userEvent.setup()
+    const existing = await saveItem()
+    render(<AddItemBar repository={repository} />)
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: strings.addItem }),
+      ).toBeEnabled(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: strings.addItemOptions }),
+    )
+    await user.selectOptions(screen.getByLabelText(strings.unit), existing.unit)
+    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    await user.type(nameInput, 'mleko{Enter}')
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: strings.cancel }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(nameInput).toHaveValue('mleko')
+    await expect(repository.getItems()).resolves.toHaveLength(1)
   })
 })

@@ -1,13 +1,27 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../components/Button'
+import { Toast } from '../../components/Toast'
 import type { ListRepository } from '../../data/repository'
 import type { Item, Unit } from '../../data/types'
 import { strings, unitOptions } from '../../lib/strings'
+import { findDuplicate, mergeQty } from '../../lib/duplicates'
 import { useActions } from '../useActions'
 import { useCategories } from '../categories/hooks/useCategories'
+import { DuplicateDialog } from './DuplicateDialog'
+import { useItems } from './hooks/useItems'
 
 interface AddItemBarProps {
   repository?: ListRepository
+}
+
+interface PendingDuplicate {
+  existing: Item
+  incoming: Item
+}
+
+interface MergeUndo {
+  item: Item
+  name: string
 }
 
 function createNewItem(
@@ -32,8 +46,22 @@ function createNewItem(
   }
 }
 
+function updateMergedItem(existing: Item, qty: number): Item {
+  return {
+    ...existing,
+    qty,
+    checked: false,
+    updatedAt: Date.now(),
+  }
+}
+
+function updateTimestamp(item: Item): Item {
+  return { ...item, updatedAt: Date.now() }
+}
+
 export function AddItemBar({ repository }: AddItemBarProps) {
   const categories = useCategories(repository)
+  const items = useItems(repository)
   const actions = useActions(repository)
   const [name, setName] = useState('')
   const [quantity, setQuantity] = useState('1')
@@ -42,7 +70,11 @@ export function AddItemBar({ repository }: AddItemBarProps) {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [pendingDuplicate, setPendingDuplicate] =
+    useState<PendingDuplicate | null>(null)
+  const [mergeUndo, setMergeUndo] = useState<MergeUndo | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const mergeUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const categoryOptions = [...(categories.data ?? [])].sort(
     (first, second) => first.order - second.order,
   )
@@ -55,8 +87,60 @@ export function AddItemBar({ repository }: AddItemBarProps) {
   const categoriesUnavailable =
     categories.hasError ||
     (!categories.isLoading && selectedCategory === undefined)
-  const canSubmit = !isSaving && !categories.isLoading && !categoriesUnavailable
+  const itemsUnavailable = items.hasError || (!items.isLoading && !items.data)
+  const canSubmit =
+    !isSaving &&
+    !pendingDuplicate &&
+    !categories.isLoading &&
+    !categoriesUnavailable &&
+    !items.isLoading &&
+    !itemsUnavailable
   const errorId = 'add-item-error'
+
+  useEffect(
+    () => () => {
+      if (mergeUndoTimer.current) {
+        clearTimeout(mergeUndoTimer.current)
+      }
+    },
+    [],
+  )
+
+  function resetForm() {
+    setName('')
+    setQuantity('1')
+    setUnit('szt')
+    setSelectedCategoryId('')
+    setError(null)
+    nameInputRef.current?.focus()
+  }
+
+  function scheduleMergeUndo(item: Item) {
+    if (mergeUndoTimer.current) {
+      clearTimeout(mergeUndoTimer.current)
+    }
+
+    setMergeUndo({ item, name: item.name })
+    mergeUndoTimer.current = setTimeout(() => {
+      setMergeUndo(null)
+      mergeUndoTimer.current = null
+    }, 5000)
+  }
+
+  async function saveNewItem(item: Item) {
+    setIsSaving(true)
+    setError(null)
+    try {
+      await actions.upsertItem(item)
+      resetForm()
+    } catch (saveError: unknown) {
+      setError(
+        saveError instanceof Error ? saveError.message : strings.itemSaveFailed,
+      )
+    } finally {
+      setIsSaving(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -86,23 +170,89 @@ export function AddItemBar({ repository }: AddItemBarProps) {
       selectedCategory.id,
     )
 
+    const duplicate = findDuplicate(items.data ?? [], item.name)
+    if (duplicate) {
+      setPendingDuplicate({ existing: duplicate, incoming: item })
+      setError(null)
+      return
+    }
+
+    await saveNewItem(item)
+  }
+
+  async function handleMergeDuplicate() {
+    if (!pendingDuplicate) {
+      return
+    }
+
+    const result = mergeQty(
+      pendingDuplicate.existing,
+      pendingDuplicate.incoming,
+    )
+    if (result.kind !== 'merged') {
+      return
+    }
+
     setIsSaving(true)
     setError(null)
     try {
-      await actions.upsertItem(item)
-      setName('')
-      setQuantity('1')
-      setUnit('szt')
-      setSelectedCategoryId('')
-      nameInputRef.current?.focus()
+      await actions.bulkApply({
+        items: [updateMergedItem(pendingDuplicate.existing, result.qty)],
+      })
+      setPendingDuplicate(null)
+      scheduleMergeUndo(pendingDuplicate.existing)
+      resetForm()
     } catch (saveError: unknown) {
       setError(
-        saveError instanceof Error ? saveError.message : strings.itemSaveFailed,
+        saveError instanceof Error
+          ? saveError.message
+          : strings.itemMergeFailed,
       )
     } finally {
       setIsSaving(false)
     }
   }
+
+  async function handleAddSeparately() {
+    if (!pendingDuplicate) {
+      return
+    }
+
+    const incoming = pendingDuplicate.incoming
+    setPendingDuplicate(null)
+    await saveNewItem(incoming)
+  }
+
+  async function handleUndoMerge() {
+    if (!mergeUndo) {
+      return
+    }
+
+    if (mergeUndoTimer.current) {
+      clearTimeout(mergeUndoTimer.current)
+      mergeUndoTimer.current = null
+    }
+
+    setIsSaving(true)
+    setError(null)
+    try {
+      await actions.bulkApply({ items: [updateTimestamp(mergeUndo.item)] })
+      setMergeUndo(null)
+    } catch (undoError: unknown) {
+      setError(
+        undoError instanceof Error
+          ? undoError.message
+          : strings.itemRestoreFailed,
+      )
+      scheduleMergeUndo(mergeUndo.item)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const mergeResult = pendingDuplicate
+    ? mergeQty(pendingDuplicate.existing, pendingDuplicate.incoming)
+    : null
 
   return (
     <form
@@ -111,13 +261,23 @@ export function AddItemBar({ repository }: AddItemBarProps) {
       onSubmit={handleSubmit}
     >
       <div className="mx-auto max-w-xl">
+        {mergeUndo && (
+          <div className="mb-2">
+            <Toast
+              message={strings.itemMerged(mergeUndo.name)}
+              onUndo={() => void handleUndoMerge()}
+            />
+          </div>
+        )}
         <label className="sr-only" htmlFor="add-item-name">
           {strings.itemName}
         </label>
         <div className="flex gap-2">
           <input
             aria-describedby={
-              error || categories.hasError ? errorId : undefined
+              error || categories.hasError || items.hasError
+                ? errorId
+                : undefined
             }
             aria-invalid={error === strings.itemNameRequired}
             aria-required="true"
@@ -218,14 +378,32 @@ export function AddItemBar({ repository }: AddItemBarProps) {
           </label>
         </div>
 
-        {(error || categoriesUnavailable) && (
+        {(error || categoriesUnavailable || itemsUnavailable) && (
           <p
             className="mt-2 text-sm text-red-700 dark:text-red-300"
             id={errorId}
             role="alert"
           >
-            {categoriesUnavailable ? strings.categoriesUnavailable : error}
+            {categoriesUnavailable
+              ? strings.categoriesUnavailable
+              : itemsUnavailable
+                ? strings.itemsUnavailable
+                : error}
           </p>
+        )}
+        {pendingDuplicate && mergeResult && (
+          <DuplicateDialog
+            error={error}
+            existing={pendingDuplicate.existing}
+            incoming={pendingDuplicate.incoming}
+            isSaving={isSaving}
+            mergeLabel={strings.addToExisting}
+            mergeResult={mergeResult}
+            onCancel={() => setPendingDuplicate(null)}
+            onMerge={() => void handleMergeDuplicate()}
+            onSeparate={() => void handleAddSeparately()}
+            separateLabel={strings.addSeparately}
+          />
         )}
       </div>
     </form>

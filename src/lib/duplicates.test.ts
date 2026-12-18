@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import type { Item } from '../data/types'
+import { findDuplicate, mergeQty } from './duplicates'
+
+const existingItem: Item = {
+  id: 'existing',
+  name: 'Mleko',
+  qty: 1,
+  unit: 'l',
+  categoryId: 'other',
+  checked: false,
+  recurring: false,
+  createdAt: 1,
+  updatedAt: 1,
+  deletedAt: null,
+}
+
+describe('findDuplicate', () => {
+  it('matches names regardless of case, whitespace, and diacritics', () => {
+    expect(findDuplicate([existingItem], '  mLEkO  ')).toBe(existingItem)
+  })
+
+  it('includes checked products but ignores soft-deleted products', () => {
+    const checkedItem = { ...existingItem, checked: true }
+    const deletedItem = { ...existingItem, deletedAt: 2 }
+
+    expect(findDuplicate([checkedItem], 'mleko')).toBe(checkedItem)
+    expect(findDuplicate([deletedItem], 'mleko')).toBeUndefined()
+  })
+
+  it('can exclude the item being edited', () => {
+    expect(
+      findDuplicate([existingItem], 'mleko', existingItem.id),
+    ).toBeUndefined()
+  })
+
+  it('does not match an empty normalized name', () => {
+    expect(findDuplicate([existingItem], '   ')).toBeUndefined()
+  })
+})
+
+describe('mergeQty', () => {
+  it('adds compatible quantities using the existing product unit', () => {
+    expect(mergeQty({ qty: 1, unit: 'kg' }, { qty: 500, unit: 'g' })).toEqual({
+      kind: 'merged',
+      qty: 1.5,
+      unit: 'kg',
+    })
+  })
+
+  it('adds quantities with matching units', () => {
+    expect(mergeQty({ qty: 1, unit: 'l' }, { qty: 2, unit: 'l' })).toEqual({
+      kind: 'merged',
+      qty: 3,
+      unit: 'l',
+    })
+  })
+
+  it('marks quantities with incomparable units as incompatible', () => {
+    expect(mergeQty({ qty: 1, unit: 'szt' }, { qty: 1, unit: 'kg' })).toEqual({
+      kind: 'incompatible',
+    })
+  })
+})

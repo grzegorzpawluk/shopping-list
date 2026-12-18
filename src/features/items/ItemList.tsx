@@ -20,6 +20,12 @@ interface ItemRowProps {
   onQuantityChange: (item: Item, quantity: number) => Promise<boolean>
 }
 
+interface UndoEntry {
+  id: string
+  message: string
+  items: Item[]
+}
+
 function updateItem(item: Item, changes: Partial<Item>): Item {
   return {
     ...item,
@@ -155,7 +161,7 @@ export function ItemList({ repository }: ItemListProps) {
   const actions = useActions(repository)
   const [actionError, setActionError] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
-  const [undoableItems, setUndoableItems] = useState<Item[]>([])
+  const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([])
   const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const closeEditSheet = useCallback(() => setEditingItem(null), [])
 
@@ -167,28 +173,28 @@ export function ItemList({ repository }: ItemListProps) {
     [],
   )
 
-  function clearUndoTimer(itemId: string) {
-    const timer = undoTimers.current.get(itemId)
+  function clearUndoTimer(entryId: string) {
+    const timer = undoTimers.current.get(entryId)
     if (timer !== undefined) {
       clearTimeout(timer)
-      undoTimers.current.delete(itemId)
+      undoTimers.current.delete(entryId)
     }
   }
 
-  function scheduleUndo(item: Item) {
-    clearUndoTimer(item.id)
-    setUndoableItems((current) =>
-      current.some((pendingItem) => pendingItem.id === item.id)
-        ? current
-        : [...current, item],
-    )
+  function scheduleUndo(items: Item[], message: string) {
+    const entry: UndoEntry = {
+      id: crypto.randomUUID(),
+      message,
+      items,
+    }
+    setUndoEntries((current) => [...current, entry])
     undoTimers.current.set(
-      item.id,
+      entry.id,
       setTimeout(() => {
-        setUndoableItems((current) =>
-          current.filter((pendingItem) => pendingItem.id !== item.id),
+        setUndoEntries((current) =>
+          current.filter((pendingEntry) => pendingEntry.id !== entry.id),
         )
-        undoTimers.current.delete(item.id)
+        undoTimers.current.delete(entry.id)
       }, 5000),
     )
   }
@@ -222,23 +228,25 @@ export function ItemList({ repository }: ItemListProps) {
     try {
       await actions.softDeleteItem(item.id)
       setActionError(null)
-      scheduleUndo(item)
+      scheduleUndo([item], strings.itemDeleted(item.name))
     } catch (error: unknown) {
       setActionError(getErrorMessage(error, strings.itemDeleteFailed))
     }
   }
 
-  async function handleUndo(item: Item) {
-    clearUndoTimer(item.id)
+  async function handleUndo(entry: UndoEntry) {
+    clearUndoTimer(entry.id)
     try {
-      await actions.upsertItem(updateItem(item, { deletedAt: null }))
-      setUndoableItems((current) =>
-        current.filter((pendingItem) => pendingItem.id !== item.id),
+      await actions.bulkApply({
+        items: entry.items.map((item) => updateItem(item, {})),
+      })
+      setUndoEntries((current) =>
+        current.filter((pendingEntry) => pendingEntry.id !== entry.id),
       )
       setActionError(null)
     } catch (error: unknown) {
       setActionError(getErrorMessage(error, strings.itemRestoreFailed))
-      scheduleUndo(item)
+      scheduleUndo(entry.items, entry.message)
     }
   }
 
@@ -255,13 +263,13 @@ export function ItemList({ repository }: ItemListProps) {
       <h2 className="mb-3 text-lg font-semibold" id="items-heading">
         {strings.itemsSection}
       </h2>
-      {undoableItems.length > 0 && (
+      {undoEntries.length > 0 && (
         <div className="mb-3 space-y-2">
-          {undoableItems.map((item) => (
+          {undoEntries.map((entry) => (
             <Toast
-              key={item.id}
-              message={strings.itemDeleted(item.name)}
-              onUndo={() => void handleUndo(item)}
+              key={entry.id}
+              message={entry.message}
+              onUndo={() => void handleUndo(entry)}
             />
           ))}
         </div>
@@ -293,6 +301,7 @@ export function ItemList({ repository }: ItemListProps) {
         <EditItemSheet
           item={editingItem}
           key={editingItem.id}
+          onMergeUndo={(undoItems, message) => scheduleUndo(undoItems, message)}
           onClose={closeEditSheet}
           repository={repository}
         />
