@@ -4,7 +4,7 @@ Plik: `docs/tasks.md` · Realizuj po kolei, po jednym zadaniu. Oznaczenie 🔍 =
 Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ## Faza 0 — Przygotowanie
-- [x] **T-00** Repo na GitHubie, lokalny klon, otwarte w VSCode; dodane `.github/copilot-instructions.md` i `docs/{spec,plan,tasks}.md`; pierwszy commit.
+- [ ] **T-00** Repo na GitHubie, lokalny klon, otwarte w VSCode; dodane `.github/copilot-instructions.md` i `docs/{spec,plan,tasks}.md`; pierwszy commit.
 
 ## Faza 1 — MVP lokalne
 
@@ -17,9 +17,11 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ### Produkty
 - [x] **T-04** Dodawanie produktu (pasek na dole, Enter dodaje i zostawia fokus). FR-1.
-- [ ] **T-05** Lista produktów + odznaczanie (kupione przekreślone, trwałe po odświeżeniu). FR-4.
-- [ ] **T-06** Zmiana ilości +/− i edycja produktu w arkuszu (nazwa, ilość, jednostka, kategoria, `recurring`). FR-2, FR-3, FR-9.
-- [ ] **T-07** Usuwanie z cofnięciem (soft delete + Toast). FR-2.
+- [x] **T-05** Lista produktów + odznaczanie (kupione przekreślone, trwałe po odświeżeniu). FR-4.
+- [x] **T-06** Zmiana ilości +/− i edycja produktu w arkuszu (nazwa, ilość, jednostka, kategoria, `recurring`). FR-2, FR-3, FR-9.
+- [x] **T-07** Usuwanie z cofnięciem (soft delete + Toast). FR-2.
+- [ ] **T-07a** Logika duplikatów (funkcje czyste + testy): `normalizeName()`, `convertUnit()` (g↔kg, ml↔l), `findDuplicate(items, name)`, `mergeQty(existing, incoming)` zwracające wynik lub „niewspółmierne". Testy: wielkość liter, spacje, diakrytyki, 1 l + 2 l = 3 l, 500 g + 1 kg → 1,5 kg przy istniejącym kg, szt + kg → niewspółmierne, produkt usunięty nie jest duplikatem. FR-1a.
+- [ ] **T-07b** 🔍 Integracja duplikatów w UI: dialog przy dodawaniu (poprawka do T-04), dialog przy zmianie nazwy w edycji (poprawka do T-06), scalenie przez `bulkApply` (jeden produkt zaktualizowany, drugi soft-deleted), obsługa kupionego duplikatu (przywrócenie), wariant bez sumowania dla niewspółmiernych jednostek, cofnięcie przez Toast. FR-1a.
 
 ### Kategorie, sortowanie
 - [ ] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.
@@ -29,7 +31,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ### Reset i kopia zapasowa
 - [ ] **T-12** 🔍 Logika `reset.ts` (tryby A i B) z testami jednostkowymi + dialog „Nowy miesiąc" z potwierdzeniem i cofnięciem (przez `bulkApply`). FR-10.
-- [ ] **T-13** 🔍 Eksport do JSON i import z walidacją schematu (np. zod), tryby zastąp/scal, test niepoprawnego pliku. FR-11.
+- [ ] **T-13** 🔍 Eksport do JSON i import z walidacją schematu (np. zod), tryby zastąp/scal, test niepoprawnego pliku. FR-11. Tryb scalania łączy duplikaty wg FR-1a (bez dialogu).
 - [ ] **T-14** Dopracowanie mobilne: układ 360–430 px, cele dotykowe ≥ 44 px, klawiatura nie zasłania paska dodawania, motyw jasny/ciemny.
 - [ ] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
 
@@ -40,7 +42,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [ ] **T-19** ✋ Tydzień realnego użytkowania → spisz uwagi do ewentualnej Fazy 3.
 
 ## Faza 3 — Dopieszczenie (opcjonalnie)
-- [ ] **T-20** Autouzupełnianie nazw z historii z auto-kategorią i jednostką. FR-12.
+- [ ] **T-20** Autouzupełnianie nazw z historii z auto-kategorią i jednostką. FR-12. Podpowiedź istniejącego produktu zamiast duplikatu (użyj `findDuplicate`).
 - [ ] **T-21** Drag & drop kategorii, animacje, haptyka (`navigator.vibrate`).
 
 ## Faza 4 — Synchronizacja
@@ -49,7 +51,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [ ] **T-32** Gospodarstwo: utworzenie, kod zaproszenia, dołączenie drugą osobą. FR-15.
 - [ ] **T-33** 🔍 Reguły bezpieczeństwa Firestore + testy w emulatorze (obca osoba nie czyta ani nie zapisuje).
 - [ ] **T-34** `FirestoreRepository` zgodny z `ListRepository`, persystencja offline, wybór repozytorium zależnie od stanu logowania. FR-16.
-- [ ] **T-35** 🔍 Migracja listy lokalnej do gospodarstwa (merge po `id`, bez duplikatów). FR-17.
+- [ ] **T-35** 🔍 Migracja listy lokalnej do gospodarstwa (merge po `id` oraz po znormalizowanej nazwie wg FR-1a, z sumowaniem ilości). FR-17.
 - [ ] **T-36** Test na dwóch urządzeniach: zmiana A→B ≤ 3 s; edycja offline na A synchronizuje się po powrocie sieci; reset miesiąca widoczny u obojga.
 - [ ] **T-37** Wdrożenie: zmienne `VITE_FIREBASE_*` w hostingu, autoryzowana domena w Firebase Auth, zaproszenie żony.
 

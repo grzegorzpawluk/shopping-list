@@ -15,6 +15,7 @@ Plik: `docs/plan.md` · Odpowiada na pytanie **JAK** budujemy (zgodnie z `docs/s
 | D7 | Firebase Spark do sync | Darmowy, realtime, offline, Google Auth |
 | D8 | Hosting: Cloudflare Pages (lub Netlify) | Darmowy, deploy z GitHuba |
 | D9 | Brak routera w MVP | Jeden ekran + dialogi/arkusze; router dodać, jeśli zajdzie potrzeba |
+| D10 | Unikalność produktu po znormalizowanej nazwie, egzekwowana w warstwie aplikacji (nie w bazie), z sumowaniem ilości | Wymóg użytkownika (mleko 1 l + 2 l = 3 l); działa tak samo dla Dexie i Firestore |
 
 ## 2. Struktura projektu
 
@@ -30,27 +31,16 @@ src/
     transfer/    export/import JSON
     sync/        (faza 2) auth, household, firestoreRepository
   components/  Button, Sheet, Dialog, Toast (undo), ...
-  lib/         sort.ts, group.ts, reset.ts, schema.ts, strings.ts
+  lib/         sort.ts, group.ts, reset.ts, schema.ts, strings.ts, normalize.ts, units.ts, duplicates.ts
   App.tsx, main.tsx
 ```
 
 ## 3. Interfejs repozytorium (szkic)
 
 ```ts
-type RepositoryErrorHandler = (error: unknown) => void;
-
 interface ListRepository {
-  initialize(): Promise<void>;
-  getItems(): Promise<Item[]>;
-  getCategories(): Promise<Category[]>;
-  subscribeItems(
-    cb: (items: Item[]) => void,
-    onError: RepositoryErrorHandler
-  ): () => void;
-  subscribeCategories(
-    cb: (c: Category[]) => void,
-    onError: RepositoryErrorHandler
-  ): () => void;
+  subscribeItems(cb: (items: Item[]) => void): () => void;
+  subscribeCategories(cb: (c: Category[]) => void): () => void;
   upsertItem(item: Item): Promise<void>;
   softDeleteItem(id: string): Promise<void>;
   upsertCategory(c: Category): Promise<void>;
@@ -59,9 +49,7 @@ interface ListRepository {
 }
 ```
 
-Hooki (`useItems`, `useCategories`, `useActions`) opakowują repozytorium; odczyty
-`getItems` i `getCategories` są zapytaniami `useLiveQuery`. Komponenty znają tylko
-hooki, a błędy subskrypcji mają jawny handler.
+Hooki (`useItems`, `useCategories`, `useActions`) opakowują repozytorium; komponenty znają tylko hooki.
 
 ## 4. Fazy
 
@@ -87,7 +75,7 @@ Projekt Firebase, Auth Google, model gospodarstwa i zaproszeń, `FirestoreReposi
 Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 
 ## 5. Strategia testów
-- **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw.
+- **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw, wykrywanie duplikatów, sumowanie i przeliczanie jednostek.
 - **Komponentowe (RTL):** dodanie produktu, odznaczenie, dialog resetu z cofnięciem.
 - **Ręczne na telefonie:** checklista z `tasks.md` (offline, instalacja, klawiatura mobilna).
 - **Faza sync:** Firebase Emulator Suite dla reguł i repozytorium.

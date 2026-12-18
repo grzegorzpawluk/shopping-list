@@ -1,0 +1,306 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ShoppingListDatabase } from '../../data/db'
+import { DexieRepository } from '../../data/dexieRepository'
+import type { Item } from '../../data/types'
+import { strings } from '../../lib/strings'
+import { ItemList } from './ItemList'
+
+let database: ShoppingListDatabase
+let repository: DexieRepository
+
+const baseItem: Item = {
+  id: 'item-1',
+  name: 'Mleko',
+  qty: 1,
+  unit: 'l',
+  categoryId: 'category-1',
+  checked: false,
+  recurring: false,
+  createdAt: 1,
+  updatedAt: 1,
+  deletedAt: null,
+}
+
+async function saveItem(overrides: Partial<Item> = {}): Promise<Item> {
+  const categories = await repository.getCategories()
+  const otherCategory = categories.find(
+    (category) => category.name === strings.otherCategory,
+  )
+  if (!otherCategory) {
+    throw new Error('The default "Inne" category was not seeded.')
+  }
+
+  const nextItem = {
+    ...baseItem,
+    ...overrides,
+    categoryId: otherCategory.id,
+  }
+  await repository.upsertItem(nextItem)
+  return nextItem
+}
+
+class SlowDexieRepository extends DexieRepository {
+  override async upsertItem(nextItem: Item): Promise<void> {
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 150)
+    })
+    await super.upsertItem(nextItem)
+  }
+}
+
+beforeEach(async () => {
+  database = new ShoppingListDatabase(
+    `shopping-list-items-${Date.now()}-${Math.random()}`,
+  )
+  repository = new DexieRepository(database)
+  await repository.initialize()
+})
+
+afterEach(async () => {
+  cleanup()
+  await database.delete()
+})
+
+describe('ItemList', () => {
+  it('shows an empty state when there are no active products', async () => {
+    render(<ItemList repository={repository} />)
+
+    expect(await screen.findByText(strings.emptyList)).toBeInTheDocument()
+  })
+
+  it('toggles a product and restores its checked state after remount', async () => {
+    const user = userEvent.setup()
+    const item = await saveItem()
+    const firstRender = render(<ItemList repository={repository} />)
+    const checkbox = await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+
+    expect(screen.getByText('1 l')).toBeInTheDocument()
+    await user.click(checkbox)
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: item.id, checked: true },
+      ]),
+    )
+
+    expect(checkbox).toBeChecked()
+    expect(screen.getByText(item.name)).toHaveClass('line-through')
+    expect(screen.getByRole('listitem')).toHaveClass('bg-slate-100')
+
+    firstRender.unmount()
+    render(<ItemList repository={repository} />)
+
+    expect(
+      await screen.findByRole('checkbox', {
+        name: strings.markAsToBuy(item.name),
+      }),
+    ).toBeChecked()
+  })
+
+  it('shows the checked state within 100 ms while persistence is pending', async () => {
+    const item = await saveItem()
+    const slowRepository = new SlowDexieRepository(database)
+    render(<ItemList repository={slowRepository} />)
+    const checkbox = await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+
+    const start = performance.now()
+    fireEvent.click(checkbox)
+
+    expect(checkbox).toBeChecked()
+    expect(performance.now() - start).toBeLessThan(100)
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: item.id, checked: true },
+      ]),
+    )
+  })
+
+  it('changes quantity and does not decrement below one', async () => {
+    const user = userEvent.setup()
+    const item = await saveItem()
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+
+    await user.click(
+      screen.getByRole('button', {
+        name: strings.increaseQuantity(item.name),
+      }),
+    )
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: item.id, qty: 2 },
+      ]),
+    )
+    expect(screen.getByText('2 l')).toBeInTheDocument()
+
+    const decreaseButton = screen.getByRole('button', {
+      name: strings.decreaseQuantity(item.name),
+    })
+    await user.click(decreaseButton)
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: item.id, qty: 1 },
+      ]),
+    )
+    expect(decreaseButton).toBeDisabled()
+  })
+
+  it('validates and saves all editable product fields', async () => {
+    const user = userEvent.setup()
+    const item = await saveItem()
+    const categories = await repository.getCategories()
+    const dairyCategory = categories.find(
+      (category) => category.name === 'Nabiał',
+    )
+    if (!dairyCategory) {
+      throw new Error('The default "Nabiał" category was not seeded.')
+    }
+
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+    await user.click(
+      screen.getByRole('button', { name: strings.editItem(item.name) }),
+    )
+
+    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    const saveButton = screen.getByRole('button', { name: strings.saveItem })
+    await user.clear(nameInput)
+    await user.click(saveButton)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      strings.itemNameRequired,
+    )
+
+    await user.type(nameInput, 'Jogurt')
+    const quantityInput = screen.getByRole('spinbutton', {
+      name: strings.quantity,
+    })
+    await user.clear(quantityInput)
+    await user.type(quantityInput, '0')
+    await user.click(saveButton)
+    expect(screen.getByRole('alert')).toHaveTextContent(strings.quantityInvalid)
+
+    await user.clear(quantityInput)
+    await user.type(quantityInput, '2.5')
+    await user.selectOptions(screen.getByLabelText(strings.unit), 'kg')
+    await user.selectOptions(
+      screen.getByLabelText(strings.category),
+      dairyCategory.id,
+    )
+    await user.click(screen.getByRole('checkbox', { name: strings.recurring }))
+    await user.click(saveButton)
+
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        {
+          id: item.id,
+          name: 'Jogurt',
+          qty: 2.5,
+          unit: 'kg',
+          categoryId: dairyCategory.id,
+          recurring: true,
+        },
+      ]),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('soft-deletes products and restores each from its undo toast', async () => {
+    const user = userEvent.setup()
+    const firstItem = await saveItem()
+    const secondItem = await saveItem({
+      id: 'item-2',
+      name: 'Chleb',
+    })
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(firstItem.name),
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: strings.deleteItem(firstItem.name) }),
+    )
+    expect(
+      await screen.findByText(strings.itemDeleted(firstItem.name)),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('checkbox', {
+          name: strings.markAsBought(firstItem.name),
+        }),
+      ).not.toBeInTheDocument(),
+    )
+    await user.click(
+      screen.getByRole('button', {
+        name: strings.deleteItem(secondItem.name),
+      }),
+    )
+    expect(
+      await screen.findByText(strings.itemDeleted(secondItem.name)),
+    ).toBeInTheDocument()
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: firstItem.id, deletedAt: expect.any(Number) },
+        { id: secondItem.id, deletedAt: expect.any(Number) },
+      ]),
+    )
+    expect(screen.getAllByRole('button', { name: strings.undo })).toHaveLength(
+      2,
+    )
+
+    await user.click(screen.getAllByRole('button', { name: strings.undo })[0])
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: firstItem.id, deletedAt: null },
+        { id: secondItem.id, deletedAt: expect.any(Number) },
+      ]),
+    )
+    expect(
+      screen.queryByText(strings.itemDeleted(firstItem.name)),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText(strings.itemDeleted(secondItem.name)),
+    ).toBeInTheDocument()
+  })
+
+  it('expires the undo toast after about five seconds', async () => {
+    const user = userEvent.setup()
+    const item = await saveItem()
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: strings.deleteItem(item.name) }),
+    )
+    expect(
+      await screen.findByText(strings.itemDeleted(item.name)),
+    ).toBeInTheDocument()
+
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 5200)
+    })
+
+    expect(
+      screen.queryByText(strings.itemDeleted(item.name)),
+    ).not.toBeInTheDocument()
+    await expect(repository.getItems()).resolves.toMatchObject([
+      { id: item.id, deletedAt: expect.any(Number) },
+    ])
+  }, 8000)
+})

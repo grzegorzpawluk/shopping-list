@@ -1,6 +1,6 @@
 # Specyfikacja: Lista zakupów (SDD)
 
-Plik: `docs/spec.md` · Status: v1.0 · Odpowiada na pytanie **CO** budujemy.
+Plik: `docs/spec.md` · Status: v1.1 · Odpowiada na pytanie **CO** budujemy.
 
 ## 1. Cel
 Szybka, wygodna lista zakupów na telefon (PWA), działająca offline, z miesięcznym resetem i — w późniejszej fazie — współdzieleniem listy z żoną w czasie rzeczywistym.
@@ -27,6 +27,7 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 | ID | Wymaganie | Pri |
 |----|-----------|-----|
 | FR-1 | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne") | M |
+| FR-1a | Wykrywanie duplikatów po nazwie (patrz „Unikalność nazwy" w pkt 7): przy dodawaniu i zmianie nazwy produkt o tej samej znormalizowanej nazwie jest traktowany jako ten sam produkt, a ilości się sumują (mleko 1 l + 2 l = 3 l) | M |
 | FR-2 | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez ~5 s) | M |
 | FR-3 | Zmiana ilości przyciskami +/− bez wchodzenia w edycję | M |
 | FR-4 | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone | M |
@@ -37,19 +38,26 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 | FR-9 | Pole `recurring` („stały produkt") ustawiane w edycji | M |
 | FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s | M |
 | FR-11 | Eksport listy do pliku JSON i import (z walidacją schematu) | M |
-| FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki) | N |
+| FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki); podpowiedź wskazuje istniejący produkt zamiast tworzyć duplikat | N |
 | FR-13 | Działanie offline, instalacja jako PWA | M |
 | FR-14 | Logowanie przez Google | S |
 | FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków) | S |
 | FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany | S |
-| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu | S |
+| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu (scalanie duplikatów wg FR-1a) | S |
 
 ## 6. Kryteria akceptacji (kluczowe)
 - **FR-1:** Pusta nazwa → komunikat i brak zapisu. Enter w polu nazwy dodaje produkt i zostawia fokus w polu (szybkie dodawanie wielu).
+- **FR-1a:**
+  - „Mleko" 1 l, potem dodanie „ mleko  2 L" → dialog: „Mleko już jest na liście (1 l). Dodać do istniejącego? Razem: 3 l". Po potwierdzeniu na liście jest jeden produkt: 3 l. Opcje: *Dodaj do istniejącego* / *Dodaj osobno* / *Anuluj*.
+  - Normalizacja nazwy: trim, małe litery, zwinięte spacje, bez znaków diakrytycznych („Zażółć" = „zazolc", „Jajka" = „jajka ").
+  - Ta sama jednostka → ilości się sumują. g↔kg i ml↔l są przeliczane do jednostki istniejącego produktu (500 g + 1 kg przy istniejącym kg = 1,5 kg). Jednostki niewspółmierne (np. szt i kg) nie sumują się: dialog oferuje tylko *Dodaj osobno* / *Anuluj*.
+  - Duplikat jest kupiony → dialog proponuje przywrócenie (checked=false) z nową ilością.
+  - Produkt usunięty (soft delete) nie jest duplikatem.
+  - Zmiana nazwy w edycji na istniejącą → ten sam dialog; po scaleniu edytowany produkt jest soft-deleted, a ilości sumują się.
 - **FR-4:** Zmiana stanu widoczna < 100 ms, trwała po odświeżeniu strony.
 - **FR-7:** Produkty kupione zawsze są pod niekupionymi w obrębie swojej grupy.
 - **FR-10:** Po wybraniu (B): produkty `recurring` mają `checked=false`, pozostałe są soft-deleted. Cofnięcie przywraca stan sprzed resetu.
-- **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal.
+- **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal. W trybie scalania produkty o tej samej znormalizowanej nazwie są łączone wg FR-1a (bez dialogu).
 - **FR-13:** Po pierwszym załadowaniu aplikacja uruchamia się w trybie samolotowym; Lighthouse PWA bez błędów krytycznych.
 - **FR-16:** Zmiana na urządzeniu A pojawia się na B w ≤ 3 s online; zmiany offline synchronizują się po odzyskaniu sieci.
 
@@ -88,6 +96,10 @@ interface ExportFile {
 ```
 
 Domyślne kategorie: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Napoje, Chemia i higiena, Inne (kategorii „Inne" nie można usunąć; usunięcie innej przenosi jej produkty do „Inne").
+
+### Unikalność nazwy (FR-1a)
+Nazwa jest kluczem logicznym produktu: `normalizeName(name)` = trim → małe litery → zwinięte spacje → usunięte znaki diakrytyczne. Wartość nie jest zapisywana, tylko liczona. Unikalność dotyczy produktów z `deletedAt = null` i obowiązuje tylko w aplikacji (nie w bazie), więc przy synchronizacji dwóch urządzeń duplikat może powstać chwilowo, a scalenie następuje przy najbliższym dodaniu lub edycji.
+Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary jednostek nie są przeliczane.
 
 ## 8. UX
 - **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; lista pogrupowana; na dole stałe pole „Dodaj produkt…" (nad klawiaturą), przy nim wybór ilości/kategorii (rozwijany panel).
