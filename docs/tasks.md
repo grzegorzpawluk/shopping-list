@@ -16,7 +16,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-03** Hooki `useItems`, `useCategories`, `useActions` + wspólne komponenty UI (Button, Sheet, Dialog, Toast z akcją „Cofnij").
 
 ### Produkty
-- [ ] **T-04** Dodawanie produktu (pasek na dole, Enter dodaje i zostawia fokus). FR-1.
+- [x] **T-04** Dodawanie produktu (pasek na dole, Enter dodaje i zostawia fokus). FR-1.
 - [ ] **T-05** Lista produktów + odznaczanie (kupione przekreślone, trwałe po odświeżeniu). FR-4.
 - [ ] **T-06** Zmiana ilości +/− i edycja produktu w arkuszu (nazwa, ilość, jednostka, kategoria, `recurring`). FR-2, FR-3, FR-9.
 - [ ] **T-07** Usuwanie z cofnięciem (soft delete + Toast). FR-2.
