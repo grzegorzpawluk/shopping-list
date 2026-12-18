@@ -1,0 +1,119 @@
+# Specyfikacja: Lista zakupów (SDD)
+
+Plik: `docs/spec.md` · Status: v1.0 · Odpowiada na pytanie **CO** budujemy.
+
+## 1. Cel
+Szybka, wygodna lista zakupów na telefon (PWA), działająca offline, z miesięcznym resetem i — w późniejszej fazie — współdzieleniem listy z żoną w czasie rzeczywistym.
+
+## 2. Użytkownicy
+- Ja (właściciel) i żona. Oboje korzystają głównie na telefonie, często w sklepie (jedna ręka, słaby zasięg).
+
+## 3. Poza zakresem (non-goals)
+Ceny i budżet, skanowanie kodów, wiele list, powiadomienia push, aplikacja natywna, współdzielenie z więcej niż jednym gospodarstwem.
+
+## 4. Historyjki użytkownika
+- U1: Dodaję produkt z ilością i jednostką, żeby wiedzieć, ile kupić.
+- U2: Przypisuję produkt do kategorii, żeby lista odpowiadała układowi sklepu.
+- U3: W sklepie odznaczam kupione produkty, żeby widzieć, co zostało.
+- U4: Sortuję i grupuję listę na różne sposoby.
+- U5: Na początku miesiąca resetuję listę jednym działaniem.
+- U6: Żona widzi i edytuje tę samą listę na swoim telefonie (faza sync).
+- U7: Lista działa bez internetu.
+
+## 5. Wymagania funkcjonalne
+
+Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
+
+| ID | Wymaganie | Pri |
+|----|-----------|-----|
+| FR-1 | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne") | M |
+| FR-2 | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez ~5 s) | M |
+| FR-3 | Zmiana ilości przyciskami +/− bez wchodzenia w edycję | M |
+| FR-4 | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone | M |
+| FR-5 | Kategorie: domyślny zestaw + dodawanie, zmiana nazwy, usuwanie, zmiana kolejności | M |
+| FR-6 | Widok pogrupowany wg kategorii (zwijane sekcje, licznik „kupione/wszystkie") | M |
+| FR-7 | Sortowanie: wg kategorii (domyślnie), alfabetycznie, wg czasu dodania; kupione zawsze na dole | M |
+| FR-8 | Filtr: wszystkie / do kupienia / kupione; wyszukiwanie po nazwie | M |
+| FR-9 | Pole `recurring` („stały produkt") ustawiane w edycji | M |
+| FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s | M |
+| FR-11 | Eksport listy do pliku JSON i import (z walidacją schematu) | M |
+| FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki) | N |
+| FR-13 | Działanie offline, instalacja jako PWA | M |
+| FR-14 | Logowanie przez Google | S |
+| FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków) | S |
+| FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany | S |
+| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu | S |
+
+## 6. Kryteria akceptacji (kluczowe)
+- **FR-1:** Pusta nazwa → komunikat i brak zapisu. Enter w polu nazwy dodaje produkt i zostawia fokus w polu (szybkie dodawanie wielu).
+- **FR-4:** Zmiana stanu widoczna < 100 ms, trwała po odświeżeniu strony.
+- **FR-7:** Produkty kupione zawsze są pod niekupionymi w obrębie swojej grupy.
+- **FR-10:** Po wybraniu (B): produkty `recurring` mają `checked=false`, pozostałe są soft-deleted. Cofnięcie przywraca stan sprzed resetu.
+- **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal.
+- **FR-13:** Po pierwszym załadowaniu aplikacja uruchamia się w trybie samolotowym; Lighthouse PWA bez błędów krytycznych.
+- **FR-16:** Zmiana na urządzeniu A pojawia się na B w ≤ 3 s online; zmiany offline synchronizują się po odzyskaniu sieci.
+
+## 7. Model danych
+
+```ts
+type Unit = 'szt' | 'kg' | 'g' | 'l' | 'ml' | 'opak';
+
+interface Item {
+  id: string;            // uuid
+  name: string;
+  qty: number;           // > 0
+  unit: Unit;
+  categoryId: string;
+  checked: boolean;
+  recurring: boolean;
+  createdAt: number;     // ms
+  updatedAt: number;     // ms
+  deletedAt: number | null; // soft delete
+}
+
+interface Category {
+  id: string;
+  name: string;
+  order: number;
+  updatedAt: number;
+  deletedAt: number | null;
+}
+
+interface ExportFile {
+  version: 1;
+  exportedAt: number;
+  categories: Category[];
+  items: Item[];
+}
+```
+
+Domyślne kategorie: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Napoje, Chemia i higiena, Inne (kategorii „Inne" nie można usunąć; usunięcie innej przenosi jej produkty do „Inne").
+
+## 8. UX
+- **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; lista pogrupowana; na dole stałe pole „Dodaj produkt…" (nad klawiaturą), przy nim wybór ilości/kategorii (rozwijany panel).
+- **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, (później) Konto i udostępnianie.
+- Mobile-first (szerokość 360–430 px), obsługa jedną ręką, min. cele dotykowe 44 px, jasny i ciemny motyw wg systemu.
+- Język interfejsu: polski.
+
+## 9. Wymagania niefunkcjonalne
+- Pierwsze wyświetlenie < 2 s na średnim telefonie; bundle < 250 kB gzip.
+- Dane wyłącznie na urządzeniu (MVP) lub w prywatnym gospodarstwie (sync); brak analityki i trackerów.
+- Strict TS, testy jednostkowe logiki (sortowanie, grupowanie, reset, walidacja importu).
+
+## 10. Projekt synchronizacji (faza S)
+- **Backend:** Firebase plan Spark (darmowy): Auth (Google) + Firestore.
+- **Struktura:**
+  - `households/{hid}` → `{ name, memberUids: string[], inviteCode, createdAt }`
+  - `households/{hid}/items/{id}` oraz `households/{hid}/categories/{id}` → dokumenty zgodne z modelem z pkt 7.
+- **Konflikty:** osobny dokument na produkt → edycje różnych produktów się nie kolidują; ten sam produkt: last-write-wins wg `updatedAt` (czas serwera).
+- **Offline:** włączona persystencja Firestore; `FirestoreRepository` implementuje ten sam `ListRepository`.
+- **Reguły bezpieczeństwa (szkic):** odczyt/zapis `households/{hid}/**` tylko gdy `request.auth.uid in resource.data.memberUids` (dla poddokumentów przez `get()` na dokumencie gospodarstwa). Dołączanie przez kod realizowane funkcją po stronie klienta ograniczoną regułą (uid dopisuje tylko siebie) lub, jeśli reguły okażą się zbyt ciasne, prostym ręcznym dodaniem UID żony.
+- **Migracja:** przy pierwszym logowaniu: „Wysłać lokalną listę do gospodarstwa?" → upload (merge po `id`).
+
+## 11. Ryzyka
+- Reguły Firestore zbyt luźne → przegląd i test w emulatorze przed wdrożeniem.
+- iOS Safari ogranicza PWA (m.in. czyszczenie danych po dłuższej nieaktywności) → eksport JSON jako backup; przypomnienie o backupie.
+- Zakres rośnie → trzymać się non-goals i priorytetów.
+
+## 12. Definition of Done (zadanie)
+Kryteria akceptacji spełnione, testy przechodzą, lint i typecheck bez błędów, działa na realnym telefonie, `docs/tasks.md` zaktualizowany.

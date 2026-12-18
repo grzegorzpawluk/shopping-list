@@ -1,0 +1,58 @@
+# Zadania: Lista zakupów
+
+Plik: `docs/tasks.md` · Realizuj po kolei, po jednym zadaniu. Oznaczenie 🔍 = przejrzyj kod szczególnie dokładnie.
+Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
+
+## Faza 0 — Przygotowanie
+- [x] **T-00** Repo na GitHubie, lokalny klon, otwarte w VSCode; dodane `.github/copilot-instructions.md` i `docs/{spec,plan,tasks}.md`; pierwszy commit.
+
+## Faza 1 — MVP lokalne
+
+### Fundament
+- [ ] **T-01** Szkielet: `npm create vite@latest` (React + TS), Tailwind, ESLint, Prettier, Vitest + RTL; skrypty `lint`, `typecheck`, `test`; strict TS. 
+  *Akceptacja:* `npm run dev`, `lint`, `typecheck`, `test` działają (jeden przykładowy test).
+- [ ] **T-02** Typy domenowe (`src/data/types.ts`), interfejs `ListRepository`, `DexieRepository`, seed domyślnych kategorii przy pierwszym uruchomieniu. 
+  *Akceptacja:* testy repozytorium (upsert, soft delete, subskrypcja); seed nie dubluje kategorii. FR: model danych.
+- [ ] **T-03** Hooki `useItems`, `useCategories`, `useActions` + wspólne komponenty UI (Button, Sheet, Dialog, Toast z akcją „Cofnij").
+
+### Produkty
+- [ ] **T-04** Dodawanie produktu (pasek na dole, Enter dodaje i zostawia fokus). FR-1.
+- [ ] **T-05** Lista produktów + odznaczanie (kupione przekreślone, trwałe po odświeżeniu). FR-4.
+- [ ] **T-06** Zmiana ilości +/− i edycja produktu w arkuszu (nazwa, ilość, jednostka, kategoria, `recurring`). FR-2, FR-3, FR-9.
+- [ ] **T-07** Usuwanie z cofnięciem (soft delete + Toast). FR-2.
+
+### Kategorie, sortowanie
+- [ ] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.
+- [ ] **T-09** Widok pogrupowany: sekcje zwijane, licznik kupione/wszystkie, wybór sortowania. FR-6, FR-7.
+- [ ] **T-10** Zarządzanie kategoriami: dodaj, zmień nazwę, usuń (produkty → „Inne"), kolejność (przyciski ↑↓). FR-5.
+- [ ] **T-11** Filtr (wszystkie/do kupienia/kupione) i wyszukiwanie po nazwie. FR-8.
+
+### Reset i kopia zapasowa
+- [ ] **T-12** 🔍 Logika `reset.ts` (tryby A i B) z testami jednostkowymi + dialog „Nowy miesiąc" z potwierdzeniem i cofnięciem (przez `bulkApply`). FR-10.
+- [ ] **T-13** 🔍 Eksport do JSON i import z walidacją schematu (np. zod), tryby zastąp/scal, test niepoprawnego pliku. FR-11.
+- [ ] **T-14** Dopracowanie mobilne: układ 360–430 px, cele dotykowe ≥ 44 px, klawiatura nie zasłania paska dodawania, motyw jasny/ciemny.
+- [ ] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
+
+## Faza 2 — PWA i wdrożenie
+- [ ] **T-16** `vite-plugin-pwa`: manifest, ikony (192/512 + maskable), service worker, prompt aktualizacji. FR-13.
+- [ ] **T-17** Deploy na Cloudflare Pages (lub Netlify) z GitHuba.
+- [ ] **T-18** Test na telefonie: instalacja na ekranie głównym, tryb samolotowy, Lighthouse PWA. **Checklista ręczna:** dodaj/odznacz/reset offline; po odświeżeniu dane są; eksport działa.
+- [ ] **T-19** ✋ Tydzień realnego użytkowania → spisz uwagi do ewentualnej Fazy 3.
+
+## Faza 3 — Dopieszczenie (opcjonalnie)
+- [ ] **T-20** Autouzupełnianie nazw z historii z auto-kategorią i jednostką. FR-12.
+- [ ] **T-21** Drag & drop kategorii, animacje, haptyka (`navigator.vibrate`).
+
+## Faza 4 — Synchronizacja
+- [ ] **T-30** Konfiguracja Firebase: projekt (plan Spark), aplikacja webowa, włączone Auth (Google) i Firestore, `.env.local`, Firebase Emulator Suite lokalnie.
+- [ ] **T-31** Logowanie przez Google: hook `useAuth`, ekran „Zaloguj", wylogowanie. Aplikacja nadal działa bez logowania. FR-14.
+- [ ] **T-32** Gospodarstwo: utworzenie, kod zaproszenia, dołączenie drugą osobą. FR-15.
+- [ ] **T-33** 🔍 Reguły bezpieczeństwa Firestore + testy w emulatorze (obca osoba nie czyta ani nie zapisuje).
+- [ ] **T-34** `FirestoreRepository` zgodny z `ListRepository`, persystencja offline, wybór repozytorium zależnie od stanu logowania. FR-16.
+- [ ] **T-35** 🔍 Migracja listy lokalnej do gospodarstwa (merge po `id`, bez duplikatów). FR-17.
+- [ ] **T-36** Test na dwóch urządzeniach: zmiana A→B ≤ 3 s; edycja offline na A synchronizuje się po powrocie sieci; reset miesiąca widoczny u obojga.
+- [ ] **T-37** Wdrożenie: zmienne `VITE_FIREBASE_*` w hostingu, autoryzowana domena w Firebase Auth, zaproszenie żony.
+
+## Faza 5 — Utrzymanie
+- [ ] **T-40** Cykliczny backup JSON (przypomnienie raz w miesiącu przy resecie).
+- [ ] **T-41** Aktualizacja zależności co kilka miesięcy (`npm outdated`).
