@@ -24,7 +24,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-07b** 🔍 Integracja duplikatów w UI: dialog przy dodawaniu (poprawka do T-04), dialog przy zmianie nazwy w edycji (poprawka do T-06), scalenie przez `bulkApply` (jeden produkt zaktualizowany, drugi soft-deleted), obsługa kupionego duplikatu (przywrócenie), wariant bez sumowania dla niewspółmiernych jednostek, cofnięcie przez Toast. FR-1a.
 
 ### Kategorie, sortowanie
-- [ ] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.
+- [x] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.
 - [ ] **T-09** Widok pogrupowany: sekcje zwijane, licznik kupione/wszystkie, wybór sortowania. FR-6, FR-7.
 - [ ] **T-10** Zarządzanie kategoriami: dodaj, zmień nazwę, usuń (produkty → „Inne"), kolejność (przyciski ↑↓). FR-5.
 - [ ] **T-11** Filtr (wszystkie/do kupienia/kupione) i wyszukiwanie po nazwie. FR-8.
