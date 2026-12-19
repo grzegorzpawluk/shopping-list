@@ -85,6 +85,8 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 
 - **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw, wykrywanie duplikatów, sumowanie i przeliczanie jednostek. Testy sortowania obejmują kategorię z nazwami rosnąco, cztery kierunki globalnego sortowania po nazwie/czasie niezależnie od kategorii i pozycję kupionych produktów na końcu.
 - **Komponentowe (RTL):** dodanie produktu, odznaczenie, dialog resetu z cofnięciem.
+- **Regresja UI:** globalne i pojedyncze zwijanie kategorii, zawsze widoczne pola dodawania, sukces/błąd edycji, wielokrotne dodawanie i edycja.
+- **Obciążenie:** renderowanie i stabilność zapisów dla 100, 300 i 500 produktów.
 - **Ręczne na telefonie:** checklista z `tasks.md` (offline, instalacja, klawiatura mobilna).
 - **Faza sync:** Firebase Emulator Suite dla reguł i repozytorium.
 
@@ -99,6 +101,9 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - Formularz tworzenia zachowuje stan `recurring` dla kolejnych produktów dodawanych bez zamknięcia modala.
 - Opcja `recurring` pozostaje w sekcji „Szczegóły produktu” i jest dostępna po jej rozwinięciu; sekcja ma ograniczoną wysokość i przewijanie na małym ekranie.
 - `Dialog` dodawania może używać pozycjonowania `top`; na telefonie panel jest przy górnej krawędzi, na większych ekranach pozostaje wyśrodkowany.
+- `ModalSurface` dostosowuje maksymalną wysokość panelu do `visualViewport.height` i obsługuje zmianę wysokości oraz przewijanie zawartości przy klawiaturze ekranowej.
+- Formularz edycji używa `Dialog` z pozycjonowaniem `top`, a zapis kończy się zamknięciem tylko po udanym promise repozytorium.
+- Operacje zapisujące mają ref-blokadę przed stanem React oraz `try/catch/finally`, aby uniknąć wielokrotnego wywołania i pozostawienia `saving`.
 - Sortowanie realizuje czysta funkcja `sortItems`: domyślny tryb kategorii zachowuje kolejność kategorii i sortuje produkty wewnątrz każdej z nich po nazwie rosnąco. Tryby nazwy i czasu sortują jedną globalną listę produktów niezależnie od kategorii, rosnąco lub malejąco. Dla sortowania nazwy/czasu UI ukrywa nagłówki kategorii. Produkty kupione pozostają na końcu listy globalnej lub swojej grupy w trybie kategorii; wybrany kierunek obowiązuje osobno wśród kupionych i niekupionych.
 - Widok listy musi dobierać prezentację do trybu sortowania: kategorie grupują tylko produkty w trybie kategorii, natomiast dla nazwy i czasu renderowane są pojedyncze, płaskie listy bez sekcji kategorii. Filtry i wyszukiwanie stosują się przed wyświetleniem wyników w każdym z widoków.
 - Wspólne komponenty `Button`, `Dialog`, `Sheet`, `ModalSurface` i `Toast` stanowią podstawę spójnych kształtów, focusów i stanów.

@@ -113,16 +113,9 @@ describe('AddItemBar', () => {
     render(<AddItemBar repository={repository} />)
     await openAddDialog(user)
 
-    await user.click(
-      screen.getByRole('button', { name: strings.addItemOptions }),
-    )
     const recurringCheckbox = screen.getByRole('checkbox', {
       name: strings.recurring,
     })
-    expect(screen.getByText(strings.addItemOptions)).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
     expect(recurringCheckbox).toBeVisible()
     await user.click(recurringCheckbox)
     await user.type(
@@ -159,7 +152,6 @@ describe('AddItemBar', () => {
       expect(screen.getByRole('button', { name: 'Dodaj' })).toBeEnabled(),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Szczegóły produktu' }))
     await user.clear(screen.getByRole('spinbutton', { name: 'Ilość' }))
     await user.type(screen.getByRole('spinbutton', { name: 'Ilość' }), '0')
     await user.type(
@@ -181,7 +173,6 @@ describe('AddItemBar', () => {
       expect(screen.getByRole('button', { name: 'Dodaj' })).toBeEnabled(),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Szczegóły produktu' }))
     await user.clear(screen.getByRole('spinbutton', { name: 'Ilość' }))
     await user.type(screen.getByRole('spinbutton', { name: 'Ilość' }), '2.5')
     await user.selectOptions(screen.getByLabelText('Jednostka'), 'kg')
@@ -221,9 +212,6 @@ describe('AddItemBar', () => {
       expect(
         screen.getByRole('button', { name: strings.addItem }),
       ).toBeEnabled(),
-    )
-    await user.click(
-      screen.getByRole('button', { name: strings.addItemOptions }),
     )
     await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
     await user.type(
@@ -273,9 +261,6 @@ describe('AddItemBar', () => {
         screen.getByRole('button', { name: strings.addItem }),
       ).toBeEnabled(),
     )
-    await user.click(
-      screen.getByRole('button', { name: strings.addItemOptions }),
-    )
     await user.selectOptions(screen.getByLabelText(strings.unit), 'szt')
     await user.type(
       screen.getByRole('textbox', { name: strings.itemName }),
@@ -314,9 +299,6 @@ describe('AddItemBar', () => {
         screen.getByRole('button', { name: strings.addItem }),
       ).toBeEnabled(),
     )
-    await user.click(
-      screen.getByRole('button', { name: strings.addItemOptions }),
-    )
     await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
     await user.type(
       screen.getByRole('spinbutton', { name: strings.quantity }),
@@ -351,9 +333,6 @@ describe('AddItemBar', () => {
       expect(
         screen.getByRole('button', { name: strings.addItem }),
       ).toBeEnabled(),
-    )
-    await user.click(
-      screen.getByRole('button', { name: strings.addItemOptions }),
     )
     await user.selectOptions(screen.getByLabelText(strings.unit), existing.unit)
     const nameInput = screen.getByRole('textbox', { name: strings.itemName })

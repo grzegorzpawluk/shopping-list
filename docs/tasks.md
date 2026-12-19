@@ -44,7 +44,8 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-14d** Globalne sortowanie produktów: sortowanie nazwą i czasem dodania ukrywa nagłówki kategorii oraz porządkuje produkty z całej listy globalnie, niezależnie od kategorii; kupione pozostają na końcu globalnej listy. Sortowanie kategoriami nadal pokazuje grupy i umieszcza kupione na końcu ich grup. Dodaj/uzupełnij testy logiki i widoku dla produktów z różnych kategorii. FR-6, FR-7.
 - [x] **T-14e** Sortowanie listy: w domyślnym widoku kategorii sortuj produkty w każdej kategorii po nazwie rosnąco; dodaj wybór sortowania nazwą i czasem dodania rosnąco oraz malejąco. Kupione produkty pozostają na końcu listy/grupy. Dodaj testy logiki i UI. FR-7.
 - [x] **T-14f** Nowa kategoria domyślna „Konserwy i przetwory”: dodaj ją do seedowania nowej bazy i migrację Dexie dla istniejących danych, zachowując kolejność dotychczasowych kategorii. Uzupełnij testy inicjalizacji i migracji. FR-5.
-- [ ] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
+- [x] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
+- [x] **T-15a** Stabilność formularzy i stanów zapisów: globalne zwijanie kategorii, stałe pola dodawania, modal edycji dopasowany do klawiatury, retry błędnej inicjalizacji Dexie i testy regresji 100/300/500 produktów.
 
 ## Faza 2 — PWA i wdrożenie
 

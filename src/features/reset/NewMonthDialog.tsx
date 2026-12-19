@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import type { ListRepository } from '../../data/repository'
@@ -26,8 +26,13 @@ export function NewMonthDialog({
   const [mode, setMode] = useState<ResetMode>('uncheckAll')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const savingRef = useRef(false)
 
   async function handleConfirm() {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     try {
@@ -42,6 +47,7 @@ export function NewMonthDialog({
         resetError instanceof Error ? resetError.message : strings.resetFailed,
       )
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }

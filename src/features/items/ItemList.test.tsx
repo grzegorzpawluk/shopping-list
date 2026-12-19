@@ -77,6 +77,57 @@ describe('ItemList', () => {
     expect(await screen.findByText(strings.emptyList)).toBeInTheDocument()
   })
 
+  it('collapses and expands all categories without disabling individual controls', async () => {
+    const user = userEvent.setup()
+    const categories = await repository.getCategories()
+    const dairy = categories.find((category) => category.name === 'Nabiał')
+    const produce = categories.find(
+      (category) => category.name === 'Warzywa i owoce',
+    )
+    if (!dairy || !produce) {
+      throw new Error('Expected seeded categories.')
+    }
+
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'dairy-item',
+      name: 'Mleko',
+      categoryId: dairy.id,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'produce-item',
+      name: 'Jabłko',
+      categoryId: produce.id,
+    })
+
+    render(<ItemList repository={repository} />)
+    const dairyHeading = await screen.findByRole('button', { name: /Nabiał/ })
+    const produceHeading = screen.getByRole('button', { name: /Warzywa i owoce/ })
+
+    await user.click(
+      screen.getByRole('button', { name: strings.collapseAllCategories }),
+    )
+    expect(dairyHeading).toHaveAttribute('aria-expanded', 'false')
+    expect(produceHeading).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(dairyHeading)
+    expect(dairyHeading).toHaveAttribute('aria-expanded', 'true')
+    expect(produceHeading).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(
+      screen.getByRole('button', { name: strings.collapseAllCategories }),
+    )
+    expect(dairyHeading).toHaveAttribute('aria-expanded', 'false')
+    expect(produceHeading).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(
+      screen.getByRole('button', { name: strings.expandAllCategories }),
+    )
+    expect(dairyHeading).toHaveAttribute('aria-expanded', 'true')
+    expect(produceHeading).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('groups products with counts, keeps purchased products last, and collapses sections', async () => {
     const user = userEvent.setup()
     const categories = await repository.getCategories()
@@ -640,6 +691,38 @@ describe('ItemList', () => {
     expect(
       screen.getByText(strings.itemDeleted(secondItem.name)),
     ).toBeInTheDocument()
+  })
+
+  it('renders 100, 300 and 500 products without a limit', async () => {
+    for (const count of [100, 300, 500]) {
+      const categories = await repository.getCategories()
+      const category = categories[0]
+      const existingItems = await repository.getItems()
+      await repository.bulkApply({
+        items: [
+          ...existingItems
+            .filter((item) => item.deletedAt === null)
+            .map((item) => ({
+              ...item,
+              deletedAt: Date.now(),
+            })),
+          ...Array.from({ length: count }, (_, index) => ({
+            ...baseItem,
+            id: `load-item-${count}-${index}`,
+            name: `Produkt ${String(index + 1).padStart(3, '0')}`,
+            categoryId: category.id,
+          })),
+        ],
+      })
+
+      const rendered = render(<ItemList repository={repository} />)
+      expect(
+        await screen.findAllByRole('checkbox', {
+          name: /Oznacz Produkt/,
+        }),
+      ).toHaveLength(count)
+      rendered.unmount()
+    }
   })
 
   it('expires the undo toast after about five seconds', async () => {

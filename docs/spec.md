@@ -42,6 +42,7 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 | FR-9  | Pole `recurring` („stały produkt") ustawiane w edycji                                                                                                                                                                                                                                                                                                   | M   |
 | FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s                                                                                                                                                                                                               | M   |
 | FR-11 | Eksport listy do pliku JSON i import (z walidacją schematu)                                                                                                                                                                                                                                                                                             | M   |
+| FR-18 | Stabilne operacje zapisów: każda operacja kończy stan zapisywania po sukcesie lub błędzie, blokuje wielokrotne wywołanie i nie zamyka formularza przed potwierdzonym sukcesem | M |
 | FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki); podpowiedź wskazuje istniejący produkt zamiast tworzyć duplikat                                                                                                                                                                                | N   |
 | FR-13 | Działanie offline, instalacja jako PWA                                                                                                                                                                                                                                                                                                                  | M   |
 | FR-14 | Logowanie przez Google                                                                                                                                                                                                                                                                                                                                  | S   |
@@ -127,6 +128,10 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 - Wiersz produktu musi zachowywać min. 44 px wysokości aktywnego obszaru oraz mieć elastyczny układ na wąskich ekranach.
 - Ilość, jednostka i przyciski +/- pozostają czytelne; edycja i usunięcie są dyskretne, ale zachowują cele dotykowe 44 px.
 - Nagłówki kategorii są kompaktowe, wyraźnie odróżnione od produktów i pokazują dyskretnie liczbę kupionych/wszystkich.
+- Przy liście pogrupowanej dostępny jest przycisk „Zwiń wszystkie” / „Rozwiń wszystkie”; działanie obejmuje wszystkie widoczne kategorie i nie usuwa niezależnego stanu pojedynczych sekcji.
+- Dodatkowe pola formularza dodawania są zawsze widoczne. Mechanizm rozwijania sekcji nie jest wymagany.
+- Modal tworzenia i edycji dostosowuje wysokość do rzeczywistego widoku i klawiatury ekranowej (Visual Viewport); treść przewija się pionowo, a zapis pozostaje dostępny.
+- Udane zapisanie edycji zamyka modal; błąd pozostawia modal i dane formularza otwarte. Stan zapisu jest zawsze resetowany po sukcesie lub błędzie.
 - Wyszukiwanie, filtry i sortowanie muszą być łatwe do użycia przy 320 px i przy wykorzystaniu większego ekranu.
 - Formularz dodawania jest dostępny wyłącznie w modalu otwieranym przyciskiem FAB. Nie może być stale widoczny w głównym widoku.
 - FAB ma ikonę „+”, stałe pozycjonowanie w prawym dolnym rogu, dostępny obszar dotykowy, `aria-label="Dodaj produkt"`, widoczny focus oraz stany hover i active.
@@ -145,6 +150,9 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 - Pierwsze wyświetlenie < 2 s na średnim telefonie; bundle < 250 kB gzip.
 - Dane wyłącznie na urządzeniu (MVP) lub w prywatnym gospodarstwie (sync); brak analityki i trackerów.
 - Strict TS, testy jednostkowe logiki (sortowanie, grupowanie, reset, walidacja importu).
+- Stabilność zapisów: operacje produktów, kategorii, resetu i importu muszą obsługiwać sukces, błąd i wielokrotne wywołanie bez pozostawiania stanu `saving`.
+- Lista musi obsługiwać co najmniej 500 produktów bez sztucznego limitu i bez utraty możliwości dodawania, edycji, sortowania i zwijania kategorii.
+- UI musi zachowywać poprawny stan przy równoczesnych instancjach korzystających z tej samej bazy IndexedDB.
 
 ## 10. Projekt synchronizacji (faza S)
 

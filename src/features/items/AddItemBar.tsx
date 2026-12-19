@@ -70,7 +70,6 @@ export function AddItemBar({ repository }: AddItemBarProps) {
   const [unit, setUnit] = useState<Unit>('szt')
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [recurring, setRecurring] = useState(false)
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -327,20 +326,8 @@ export function AddItemBar({ repository }: AddItemBarProps) {
             </Button>
           </div>
 
-          <Button
-            aria-controls="add-item-details"
-            aria-expanded={detailsOpen}
-            className="mt-1 min-h-11 px-2 py-1 text-sm"
-            onClick={() => setDetailsOpen((isOpen) => !isOpen)}
-            type="button"
-            variant="secondary"
-          >
-            {strings.addItemOptions}
-          </Button>
-
           <div
-            className="mt-2 grid max-h-[45vh] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:max-h-none sm:grid-cols-3"
-            hidden={!detailsOpen}
+            className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3"
             id="add-item-details"
           >
             <label className="text-sm font-medium" htmlFor="add-item-quantity">

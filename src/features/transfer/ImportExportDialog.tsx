@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import type { ListRepository } from '../../data/repository'
@@ -31,6 +31,7 @@ export function ImportExportDialog({
   const [pendingImport, setPendingImport] = useState<ExportFile | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const savingRef = useRef(false)
 
   function handleExport() {
     if (!itemsQuery.data || !categoriesQuery.data) {
@@ -77,11 +78,13 @@ export function ImportExportDialog({
       !pendingImport ||
       !itemsQuery.data ||
       !categoriesQuery.data ||
-      isSaving
+      isSaving ||
+      savingRef.current
     ) {
       return
     }
 
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     try {
@@ -100,6 +103,7 @@ export function ImportExportDialog({
           : strings.importFailed,
       )
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }

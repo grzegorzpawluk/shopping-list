@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Sheet } from '../../components/Sheet'
@@ -83,6 +83,7 @@ export function CategoryManager({
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const savingRef = useRef(false)
   const categories = [...(categoriesQuery.data ?? [])].sort(
     (first, second) =>
       first.order - second.order ||
@@ -116,6 +117,9 @@ export function CategoryManager({
 
   async function handleAdd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (savingRef.current) {
+      return
+    }
     const validationError = validateName(newName)
     if (validationError) {
       setError(validationError)
@@ -131,6 +135,7 @@ export function CategoryManager({
       ) + 1,
     )
 
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     setSuccess(null)
@@ -141,6 +146,7 @@ export function CategoryManager({
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError, strings.categoryAddFailed))
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }
@@ -161,6 +167,9 @@ export function CategoryManager({
     category: Category,
   ) {
     event.preventDefault()
+    if (savingRef.current) {
+      return
+    }
     const validationError = validateName(editingName, category.id)
     if (validationError) {
       setError(validationError)
@@ -168,6 +177,7 @@ export function CategoryManager({
       return
     }
 
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     setSuccess(null)
@@ -178,11 +188,15 @@ export function CategoryManager({
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError, strings.categorySaveFailed))
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }
 
   async function handleMove(category: Category, direction: -1 | 1) {
+    if (savingRef.current) {
+      return
+    }
     const index = categories.findIndex(({ id }) => id === category.id)
     const targetIndex = index + direction
     if (index < 0 || targetIndex < 0 || targetIndex >= categories.length) {
@@ -194,6 +208,7 @@ export function CategoryManager({
       reordered[targetIndex],
       reordered[index],
     ]
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     setSuccess(null)
@@ -205,11 +220,15 @@ export function CategoryManager({
     } catch (saveError: unknown) {
       setError(getErrorMessage(saveError, strings.categoryOrderFailed))
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }
 
   async function handleDelete() {
+    if (savingRef.current) {
+      return
+    }
     if (
       !pendingDelete ||
       pendingDelete.name === strings.otherCategory ||
@@ -233,6 +252,7 @@ export function CategoryManager({
       otherCategory.id,
     )
 
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     setSuccess(null)
@@ -246,6 +266,7 @@ export function CategoryManager({
     } catch (deleteError: unknown) {
       setError(getErrorMessage(deleteError, strings.categoryDeleteFailed))
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }

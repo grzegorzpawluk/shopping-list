@@ -299,6 +299,12 @@ export function ItemList({ repository }: ItemListProps) {
   const categoriesById = new Map(
     categories.map((category) => [category.id, category]),
   )
+  const allCategoryIds = groups.map((group) => group.categoryId)
+  const allCategoriesCollapsed =
+    allCategoryIds.length > 0 &&
+    allCategoryIds.every((categoryId) =>
+      collapsedCategoryIds.has(categoryId),
+    )
 
   return (
     <section
@@ -443,6 +449,23 @@ export function ItemList({ repository }: ItemListProps) {
                 </option>
               </select>
             </label>
+            {sortMode === 'category' && allCategoryIds.length > 0 && (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  setCollapsedCategoryIds(
+                    allCategoriesCollapsed
+                      ? new Set()
+                      : new Set(allCategoryIds),
+                  )
+                }}
+                variant="secondary"
+              >
+                {allCategoriesCollapsed
+                  ? strings.expandAllCategories
+                  : strings.collapseAllCategories}
+              </Button>
+            )}
           </div>
 
           {sortedItems.length === 0 ? (

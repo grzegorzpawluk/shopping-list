@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../components/Button'
-import { Sheet } from '../../components/Sheet'
+import { Dialog } from '../../components/Dialog'
 import type { ListRepository } from '../../data/repository'
 import type { Item, Unit } from '../../data/types'
 import { findDuplicate, mergeQty } from '../../lib/duplicates'
@@ -40,6 +40,7 @@ export function EditItemSheet({
   const [isSaving, setIsSaving] = useState(false)
   const [pendingDuplicate, setPendingDuplicate] =
     useState<PendingDuplicate | null>(null)
+  const savingRef = useRef(false)
   const categoriesUnavailable =
     categories.hasError ||
     (!categories.isLoading && (categories.data?.length ?? 0) === 0)
@@ -47,6 +48,9 @@ export function EditItemSheet({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (savingRef.current) {
+      return
+    }
 
     const trimmedName = name.trim()
     if (!trimmedName) {
@@ -99,6 +103,10 @@ export function EditItemSheet({
   }
 
   async function saveItem(updatedItem: Item) {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     try {
@@ -109,12 +117,16 @@ export function EditItemSheet({
         saveError instanceof Error ? saveError.message : strings.itemSaveFailed,
       )
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }
 
   async function handleMergeDuplicate() {
     if (!pendingDuplicate) {
+      return
+    }
+    if (savingRef.current) {
       return
     }
 
@@ -129,6 +141,7 @@ export function EditItemSheet({
     const timestamp = Date.now()
     const existingBeforeMerge = pendingDuplicate.existing
     const editedBeforeMerge = item
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     try {
@@ -159,6 +172,7 @@ export function EditItemSheet({
           : strings.itemMergeFailed,
       )
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }
@@ -178,7 +192,14 @@ export function EditItemSheet({
     : null
 
   return (
-    <Sheet open onClose={onClose} title={strings.editItemTitle(item.name)}>
+    <Dialog
+      closeOnBackdrop
+      closeOnEscape
+      open
+      onClose={onClose}
+      placement="top"
+      title={strings.editItemTitle(item.name)}
+    >
       <form className="space-y-3" onSubmit={handleSubmit}>
         <label className="block text-sm font-medium" htmlFor="edit-item-name">
           {strings.itemName}
@@ -311,6 +332,6 @@ export function EditItemSheet({
           separateLabel={strings.saveSeparately}
         />
       )}
-    </Sheet>
+    </Dialog>
   )
 }

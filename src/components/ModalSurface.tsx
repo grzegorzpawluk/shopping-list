@@ -23,11 +23,37 @@ export function ModalSurface({
 }: ModalSurfaceProps) {
   const titleId = useId()
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
   const onCloseRef = useRef(onClose)
 
   useEffect(() => {
     onCloseRef.current = onClose
   }, [onClose])
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+
+    const viewport = window.visualViewport
+    const updateViewport = () => {
+      if (panelRef.current) {
+        panelRef.current.style.maxHeight = `calc(${
+          viewport?.height ?? window.innerHeight
+        }px - 1.5rem - env(safe-area-inset-top))`
+      }
+    }
+    updateViewport()
+    viewport?.addEventListener('resize', updateViewport)
+    viewport?.addEventListener('scroll', updateViewport)
+    window.addEventListener('resize', updateViewport)
+
+    return () => {
+      viewport?.removeEventListener('resize', updateViewport)
+      viewport?.removeEventListener('scroll', updateViewport)
+      window.removeEventListener('resize', updateViewport)
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) {
@@ -84,7 +110,8 @@ export function ModalSurface({
       <section
         aria-labelledby={titleId}
         aria-modal="true"
-        className={`max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top))] overflow-y-auto overscroll-contain bg-white p-4 text-slate-950 shadow-xl sm:max-h-[88vh] sm:p-5 dark:bg-slate-900 dark:text-white ${panelClasses}`}
+        className={`overflow-y-auto overscroll-contain bg-white p-4 text-slate-950 shadow-xl sm:p-5 dark:bg-slate-900 dark:text-white ${panelClasses}`}
+        ref={panelRef}
         role="dialog"
       >
         <header className="mb-3 flex min-w-0 items-center justify-between gap-2">

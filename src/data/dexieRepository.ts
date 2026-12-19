@@ -122,7 +122,12 @@ export class DexieRepository implements ListRepository {
   }
 
   private ensureInitialized(): Promise<void> {
-    this.initialization ??= this.openDatabase()
+    if (!this.initialization) {
+      this.initialization = this.openDatabase().catch((error: unknown) => {
+        this.initialization = undefined
+        throw error
+      })
+    }
     return this.initialization
   }
 

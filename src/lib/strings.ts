@@ -52,6 +52,8 @@ export const strings = {
   resetCompleted: 'Zresetowano listę miesiąca.',
   resetFailed: 'Nie udało się zresetować listy.',
   moreActions: 'Więcej działań',
+  collapseAllCategories: 'Zwiń wszystkie',
+  expandAllCategories: 'Rozwiń wszystkie',
   decreaseQuantity: (name: string) => `Zmniejsz ilość produktu ${name}`,
   delete: 'Usuń',
   deleteCategory: (name: string) => `Usuń kategorię ${name}`,
