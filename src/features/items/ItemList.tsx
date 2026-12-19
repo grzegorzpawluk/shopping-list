@@ -10,6 +10,8 @@ import { strings } from '../../lib/strings'
 import { useActions } from '../useActions'
 import { CategoryManager } from '../categories/CategoryManager'
 import { useCategories } from '../categories/hooks/useCategories'
+import { NewMonthDialog } from '../reset/NewMonthDialog'
+import { ImportExportDialog } from '../transfer/ImportExportDialog'
 import { EditItemSheet } from './EditItemSheet'
 import { useItems } from './hooks/useItems'
 
@@ -172,6 +174,9 @@ export function ItemList({ repository }: ItemListProps) {
   const [actionError, setActionError] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false)
+  const [newMonthOpen, setNewMonthOpen] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<string>>(
     () => new Set(),
   )
@@ -198,7 +203,7 @@ export function ItemList({ repository }: ItemListProps) {
     }
   }
 
-  function scheduleUndo(items: Item[], message: string) {
+  function scheduleUndo(items: Item[], message: string, duration = 5000) {
     const entry: UndoEntry = {
       id: crypto.randomUUID(),
       message,
@@ -212,7 +217,7 @@ export function ItemList({ repository }: ItemListProps) {
           current.filter((pendingEntry) => pendingEntry.id !== entry.id),
         )
         undoTimers.current.delete(entry.id)
-      }, 5000),
+      }, duration),
     )
   }
 
@@ -304,12 +309,50 @@ export function ItemList({ repository }: ItemListProps) {
         <h2 className="text-base font-semibold sm:text-lg" id="items-heading">
           {strings.itemsSection}
         </h2>
-        <Button
-          onClick={() => setCategoryManagerOpen(true)}
-          variant="secondary"
-        >
-          {strings.categoryManager}
-        </Button>
+        <div className="relative">
+          <Button
+            aria-expanded={actionsMenuOpen}
+            aria-label={strings.moreActions}
+            onClick={() => setActionsMenuOpen((open) => !open)}
+            variant="secondary"
+          >
+            ⋮
+          </Button>
+          {actionsMenuOpen && (
+            <div className="absolute right-0 z-20 mt-1 w-52 rounded-[var(--ui-control-radius)] border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+              <button
+                className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                onClick={() => {
+                  setCategoryManagerOpen(true)
+                  setActionsMenuOpen(false)
+                }}
+                type="button"
+              >
+                {strings.categoryManager}
+              </button>
+              <button
+                className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                onClick={() => {
+                  setNewMonthOpen(true)
+                  setActionsMenuOpen(false)
+                }}
+                type="button"
+              >
+                {strings.newMonthMenu}
+              </button>
+              <button
+                className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                onClick={() => {
+                  setTransferOpen(true)
+                  setActionsMenuOpen(false)
+                }}
+                type="button"
+              >
+                {strings.transferTitle}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       {undoEntries.length > 0 && (
         <div className="mb-3 space-y-2">
@@ -479,6 +522,24 @@ export function ItemList({ repository }: ItemListProps) {
           key={editingItem.id}
           onMergeUndo={(undoItems, message) => scheduleUndo(undoItems, message)}
           onClose={closeEditSheet}
+          repository={repository}
+        />
+      )}
+      {newMonthOpen && (
+        <NewMonthDialog
+          items={items}
+          onApplied={(beforeReset, message) =>
+            scheduleUndo(beforeReset, message, 10000)
+          }
+          onClose={() => setNewMonthOpen(false)}
+          open={newMonthOpen}
+          repository={repository}
+        />
+      )}
+      {transferOpen && (
+        <ImportExportDialog
+          onClose={() => setTransferOpen(false)}
+          open={transferOpen}
           repository={repository}
         />
       )}

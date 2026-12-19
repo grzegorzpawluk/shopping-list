@@ -99,7 +99,15 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - Arkusze i dialogi mają ograniczoną wysokość viewportu, obsługiwać przewijanie pionowe i safe area.
 - Preferencje jasnego/ciemnego motywu są zachowane bez wprowadzania osobnych wariantów layoutu.
 
-## 7. Workflow z Copilotem
+## 7. Reset i transfer danych
+
+- Logika resetu miesięcznego znajduje się w czystej funkcji `src/lib/reset.ts`; tryb A odznacza aktywne produkty, tryb B odznacza stałe i soft-deletes jednorazowe.
+- Dialog `NewMonthDialog` potwierdza wybór i używa `bulkApply` przez `useActions`. Cofnięcie przywraca pełny stan produktów sprzed resetu przez około 10 s.
+- Eksport i import są prezentowane w dialogu `ImportExportDialog` dostępnym z menu. Eksport tworzy plik JSON zgodny z `ExportFile`.
+- Walidacja importu odbywa się w `src/lib/schema.ts` bez zmiany modelu i bez nowej zależności zewnętrznej.
+- Import zastępuje istniejące aktywne dane dopiero po wyborze „Zastąp”. Tryb „Scal” nie pokazuje dialogu duplikatów i używa normalizacji oraz `mergeQty` zgodnie z FR-1a.
+
+## 8. Workflow z Copilotem
 
 1. Tryb **Agent** w Copilot Chat; model wg uznania.
 2. Dla każdego zadania prompt:
@@ -109,7 +117,7 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 5. Zadania z oznaczeniem 🔍 przejrzyj szczególnie uważnie (logika resetu, import, reguły Firestore).
 6. Opcjonalnie: zapisz powtarzalny prompt jako `.github/prompts/task.prompt.md`, by wywoływać go jedną komendą.
 
-## 8. Wdrożenie
+## 9. Wdrożenie
 
 - Repo na GitHub → Cloudflare Pages (build: `npm run build`, output: `dist`).
 - Zmienne środowiskowe Firebase (`VITE_FIREBASE_*`) dodane w panelu hostingu (faza 4).
