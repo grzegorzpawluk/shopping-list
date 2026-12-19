@@ -5,10 +5,16 @@ import { ShoppingListDatabase } from '../../data/db'
 import { DexieRepository } from '../../data/dexieRepository'
 import type { Item } from '../../data/types'
 import { strings } from '../../lib/strings'
-import { AddItemBar } from './AddItemBar'
+import { CreateItemModal } from './CreateItemModal'
 
 let database: ShoppingListDatabase
 let repository: DexieRepository
+
+class FailingDexieRepository extends DexieRepository {
+  override async upsertItem(): Promise<void> {
+    throw new Error('Nie udało się zapisać produktu.')
+  }
+}
 
 async function openAddDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: strings.addItemTitle }))
@@ -54,13 +60,63 @@ afterEach(async () => {
   await database.delete()
 })
 
-describe('AddItemBar', () => {
-  it('shows a validation message and does not save a blank name', async () => {
+describe('CreateItemModal', () => {
+  it('keeps entered data and the modal open after a save failure', async () => {
     const user = userEvent.setup()
-    render(<AddItemBar repository={repository} />)
+    const failingRepository = new FailingDexieRepository(database)
+    await failingRepository.initialize()
+    render(<CreateItemModal repository={failingRepository} />)
     await openAddDialog(user)
 
-    const submitButton = screen.getByRole('button', { name: 'Dodaj' })
+    await user.type(
+      screen.getByRole('textbox', { name: strings.itemName }),
+      'Mleko',
+    )
+    await user.click(screen.getByRole('button', { name: strings.saveItem }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nie udało się zapisać produktu.',
+    )
+    expect(
+      screen.getByRole('textbox', { name: strings.itemName }),
+    ).toHaveValue('Mleko')
+    expect(
+      screen.getByRole('dialog', { name: strings.addItemTitle }),
+    ).toBeInTheDocument()
+  })
+
+  it('closes without saving when Zamknij is used', async () => {
+    const user = userEvent.setup()
+    render(<CreateItemModal repository={repository} />)
+    await openAddDialog(user)
+
+    await user.type(
+      screen.getByRole('textbox', { name: strings.itemName }),
+      'Niezapisany',
+    )
+    const closeButtons = screen.getAllByRole('button', {
+      name: strings.close,
+    })
+    const footerClose = closeButtons.find(
+      (button) => button.textContent?.trim() === strings.close,
+    )
+    if (!footerClose) {
+      throw new Error('Expected the footer close button.')
+    }
+    await user.click(footerClose)
+
+    expect(
+      screen.queryByRole('dialog', { name: strings.addItemTitle }),
+    ).not.toBeInTheDocument()
+    await expect(repository.getItems()).resolves.toEqual([])
+  })
+
+  it('shows a validation message and does not save a blank name', async () => {
+    const user = userEvent.setup()
+    render(<CreateItemModal repository={repository} />)
+    await openAddDialog(user)
+
+    const submitButton = screen.getByRole('button', { name: 'Zapisz' })
     await waitFor(() => expect(submitButton).toBeEnabled())
     await user.click(submitButton)
 
@@ -70,12 +126,12 @@ describe('AddItemBar', () => {
 
   it('adds defaults with Enter and keeps focus in the name field', async () => {
     const user = userEvent.setup()
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
     const nameInput = screen.getByRole('textbox', { name: 'Nazwa produktu' })
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Dodaj' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Zapisz' })).toBeEnabled(),
     )
     await user.type(nameInput, 'Mleko{Enter}')
 
@@ -110,7 +166,7 @@ describe('AddItemBar', () => {
 
   it('creates recurring products and preserves recurring choice for the next product', async () => {
     const user = userEvent.setup()
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
     const recurringCheckbox = screen.getByRole('checkbox', {
@@ -146,10 +202,10 @@ describe('AddItemBar', () => {
 
   it('rejects a quantity that is not greater than zero', async () => {
     const user = userEvent.setup()
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Dodaj' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Zapisz' })).toBeEnabled(),
     )
 
     await user.clear(screen.getByRole('spinbutton', { name: 'Ilość' }))
@@ -167,10 +223,10 @@ describe('AddItemBar', () => {
 
   it('uses the selected quantity, unit, and category', async () => {
     const user = userEvent.setup()
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Dodaj' })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: 'Zapisz' })).toBeEnabled(),
     )
 
     await user.clear(screen.getByRole('spinbutton', { name: 'Ilość' }))
@@ -205,12 +261,12 @@ describe('AddItemBar', () => {
   it('restores and merges a purchased duplicate, with undo', async () => {
     const user = userEvent.setup()
     const existing = await saveItem({ checked: true })
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: strings.addItem }),
+        screen.getByRole('button', { name: strings.saveItem }),
       ).toBeEnabled(),
     )
     await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
@@ -253,12 +309,12 @@ describe('AddItemBar', () => {
   it('offers adding separately without summing incomparable units', async () => {
     const user = userEvent.setup()
     await saveItem({ unit: 'kg' })
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: strings.addItem }),
+        screen.getByRole('button', { name: strings.saveItem }),
       ).toBeEnabled(),
     )
     await user.selectOptions(screen.getByLabelText(strings.unit), 'szt')
@@ -291,12 +347,12 @@ describe('AddItemBar', () => {
   it('converts an incoming quantity to the existing unit before merging', async () => {
     const user = userEvent.setup()
     const existing = await saveItem({ qty: 1, unit: 'kg' })
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: strings.addItem }),
+        screen.getByRole('button', { name: strings.saveItem }),
       ).toBeEnabled(),
     )
     await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
@@ -326,12 +382,12 @@ describe('AddItemBar', () => {
   it('cancels duplicate resolution without writing the incoming product', async () => {
     const user = userEvent.setup()
     const existing = await saveItem()
-    render(<AddItemBar repository={repository} />)
+    render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: strings.addItem }),
+        screen.getByRole('button', { name: strings.saveItem }),
       ).toBeEnabled(),
     )
     await user.selectOptions(screen.getByLabelText(strings.unit), existing.unit)

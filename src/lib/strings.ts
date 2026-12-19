@@ -106,7 +106,7 @@ export const strings = {
   searchItems: 'Szukaj produktów',
   saveSeparately: 'Zapisz osobno',
   saveCategory: 'Zapisz',
-  saveItem: 'Zapisz zmiany',
+  saveItem: 'Zapisz',
   savingItem: 'Zapisywanie…',
   sortBy: 'Sortuj według',
   sortByCategory: 'Kategorii (nazwa rosnąco)',

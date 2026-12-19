@@ -516,6 +516,49 @@ describe('ItemList', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('closes edit without saving and initializes the next product from scratch', async () => {
+    const user = userEvent.setup()
+    const first = await saveItem({ id: 'first-item', name: 'Mleko' })
+    const second = await saveItem({ id: 'second-item', name: 'Chleb' })
+
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(first.name),
+    })
+    await user.click(
+      screen.getByRole('button', { name: strings.editItem(first.name) }),
+    )
+
+    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Niezapisane')
+    const closeButtons = screen.getAllByRole('button', {
+      name: strings.close,
+    })
+    const footerClose = closeButtons.find(
+      (button) => button.textContent?.trim() === strings.close,
+    )
+    if (!footerClose) {
+      throw new Error('Expected the footer close button.')
+    }
+    await user.click(footerClose)
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await expect(repository.getItems()).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: first.id, name: 'Mleko' }),
+        expect.objectContaining({ id: second.id, name: 'Chleb' }),
+      ]),
+    )
+
+    await user.click(
+      screen.getByRole('button', { name: strings.editItem(second.name) }),
+    )
+    expect(
+      screen.getByRole('textbox', { name: strings.itemName }),
+    ).toHaveValue('Chleb')
+  })
+
   it('merges an edited name into a purchased duplicate and can undo the merge', async () => {
     const user = userEvent.setup()
     const existing = await saveItem({

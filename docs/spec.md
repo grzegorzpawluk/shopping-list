@@ -68,6 +68,9 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
   - Sortowanie czasem rosnąco/malejąco ukrywa nagłówki kategorii i sortuje wszystkie produkty globalnie po `createdAt` (rosnąco: od najstarszego; malejąco: od najnowszego).
   - Przy sortowaniu globalnym produkty kupione są na dole całej listy; wybrany kierunek nazwy lub czasu dotyczy kolejno produktów niekupionych i kupionych.
 - **FR-9:** Pole „Stały produkt" jest dostępne przy tworzeniu i edycji. W formularzu tworzenia wybór pozostaje ustawiony dla kolejnych produktów dodawanych bez zamknięcia modala.
+- **Wspólny formularz produktu:** Dodawanie i edycja używają tego samego komponentu z trybem `create` lub `edit`. Tryb tworzenia resetuje nazwę po sukcesie i zachowuje pozostałe wartości oraz ustawienie „Stały produkt” do następnego produktu; tryb edycji inicjalizuje wszystkie pola danymi wybranego produktu i przechodzi na dane kolejnego produktu bez stanu poprzedniej edycji.
+- **Zapis formularza:** Udane zapisanie edycji zamyka modal. Błąd zapisu pozostawia modal i wszystkie wpisane dane otwarte. Operacja zapisująca jest blokowana przed wielokrotnymi wywołaniami i resetuje stan zapisywania po sukcesie lub błędzie. Przycisk `Zapisz` znajduje się po lewej, a `Zamknij` po prawej stronie stałego dolnego wiersza.
+- **Układ modala:** Pola formularza przewijają się niezależnie od dolnego wiersza przycisków. Rząd przycisków pozostaje widoczny przy klawiaturze ekranowej i dopasowaniu do `Visual Viewport`. Enter w polu nazwy zapisuje formularz, a przyciski nie mogą przypadkowo wywołać zamknięcia i zapisu jednocześnie.
 - **FR-10:** Po wybraniu (B): produkty `recurring` mają `checked=false`, pozostałe są soft-deleted. Cofnięcie przywraca stan sprzed resetu.
 - **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal. W trybie scalania produkty o tej samej znormalizowanej nazwie są łączone wg FR-1a (bez dialogu).
 - **FR-13:** Aplikację można zainstalować jako PWA na podstawie manifestu z ikonami 192×192, 512×512 i maskable. Po pierwszym załadowaniu aplikacja uruchamia się offline; aktualizacja service workera jest proponowana użytkownikowi. Lighthouse PWA bez błędów krytycznych.
@@ -130,7 +133,7 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 - Nagłówki kategorii są kompaktowe, wyraźnie odróżnione od produktów i pokazują dyskretnie liczbę kupionych/wszystkich.
 - Przy liście pogrupowanej dostępny jest przycisk „Zwiń wszystkie” / „Rozwiń wszystkie”; działanie obejmuje wszystkie widoczne kategorie i nie usuwa niezależnego stanu pojedynczych sekcji.
 - Dodatkowe pola formularza dodawania są zawsze widoczne. Mechanizm rozwijania sekcji nie jest wymagany.
-- Modal tworzenia i edycji dostosowuje wysokość do rzeczywistego widoku i klawiatury ekranowej (Visual Viewport); treść przewija się pionowo, a zapis pozostaje dostępny.
+- Modal tworzenia i edycji dostosowuje wysokość do rzeczywistego widoku i klawiatury ekranowej (Visual Viewport); pola przewijają się pionowo niezależnie od stałego dolnego wiersza z przyciskami `Zapisz` i `Zamknij`.
 - Udane zapisanie edycji zamyka modal; błąd pozostawia modal i dane formularza otwarte. Stan zapisu jest zawsze resetowany po sukcesie lub błędzie.
 - Wyszukiwanie, filtry i sortowanie muszą być łatwe do użycia przy 320 px i przy wykorzystaniu większego ekranu.
 - Formularz dodawania jest dostępny wyłącznie w modalu otwieranym przyciskiem FAB. Nie może być stale widoczny w głównym widoku.
@@ -139,7 +142,7 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 - Formularz tworzenia zawiera „Stały produkt"; wybór pozostaje ustawiony dla kolejnych produktów dodawanych bez zamknięcia modala.
 - Opcja „Stały produkt” jest widoczna w rozwiniętej sekcji „Szczegóły produktu”; sekcja zachowuje przewijanie i nie może być ukryta przez klawiaturę.
 - Na telefonie modal tworzenia produktu jest pozycjonowany u góry, z wysokością dopasowaną do viewportu i przewijaniem zawartości.
-- Modal dodawania zamyka się wyłącznie przyciskiem X. Kliknięcie backdropu, naciśnięcie Escape i dodanie produktu nie zamykają go.
+- Modal dodawania zamyka się przyciskiem X lub przyciskiem `Zamknij`. Kliknięcie backdropu i naciśnięcie Escape nie zamykają tworzenia; zapis produktu nie zamyka modala.
 - Po zapisaniu produktu modal pozostaje otwarty, pole nazwy jest czyszczone i ponownie aktywowane, a pozostałe pola zachowują bieżące wartości. Formularz pozwala szybko dodawać kolejne produkty.
 - Arkusze i dialogi mają ograniczać wysokość do wysokości viewportu, przewijać treść pionowo i mieścić się na ekranie bez poziomego przewijania.
 - Jasny i ciemny motyw zachowują tę samą hierarchię informacji. Akcenty są oszczędne; stany hover, active, focus i disabled muszą być widoczne.

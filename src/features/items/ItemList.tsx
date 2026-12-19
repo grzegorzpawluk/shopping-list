@@ -12,7 +12,7 @@ import { CategoryManager } from '../categories/CategoryManager'
 import { useCategories } from '../categories/hooks/useCategories'
 import { NewMonthDialog } from '../reset/NewMonthDialog'
 import { ImportExportDialog } from '../transfer/ImportExportDialog'
-import { EditItemSheet } from './EditItemSheet'
+import { ProductFormModal } from './ProductFormModal'
 import { useItems } from './hooks/useItems'
 
 type ItemFilter = 'all' | 'toBuy' | 'bought'
@@ -561,11 +561,13 @@ export function ItemList({ repository }: ItemListProps) {
         </p>
       )}
       {editingItem && (
-        <EditItemSheet
-          item={editingItem}
+        <ProductFormModal
+          initialProduct={editingItem}
           key={editingItem.id}
+          mode="edit"
           onMergeUndo={(undoItems, message) => scheduleUndo(undoItems, message)}
           onClose={closeEditSheet}
+          open
           repository={repository}
         />
       )}

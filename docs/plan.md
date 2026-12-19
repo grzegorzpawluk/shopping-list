@@ -25,7 +25,7 @@ docs/{spec,plan,tasks}.md
 src/
   data/        types.ts, repository.ts (interfejs), dexieRepository.ts, db.ts, seed.ts
   features/
-    items/       ItemList, ItemRow, AddItemBar, EditItemSheet, hooks
+    items/       ItemList, ItemRow, ProductFormModal, CreateItemModal, hooks
     categories/  CategoryManager, hooks
     reset/       NewMonthDialog
     transfer/    export/import JSON
@@ -95,14 +95,15 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - Tailwind CSS pozostaje źródłem klas layoutu i stanu; wspólne wartości kontrolki, promienia i odstępów są zdefiniowane jako tokeny CSS w `src/index.css`.
 - Widok bazuje na mobile-first: 320 px jest najmniejszą obsługiwaną szerokością, a kontrolki zachowują min. 44 px wysokości.
 - Lista używa elastycznych i responsywnych układów, bez stałych szerokości wymuszających overflow. Nazwa produktu zajmuje główną kolumnę, a ilość oraz akcje przenoszą się na drugi poziom na małym ekranie.
-- Formularz dodawania jest prezentowany wyłącznie w `Dialog` opartym na wspólnym `ModalSurface`. FAB w `App`/`AddItemBar` otwiera formularz i pozostaje stały nad przewijaną listą.
-- Modal dodawania używa opcji `closeOnBackdrop=false` i `closeOnEscape=false`; przycisk X pozostaje jedynym zamykaczem. Pozostałe modale zachowują domyślne zamykanie zgodnie z ich zachowaniem.
+- Formularz tworzenia i edycji jest realizowany przez jeden komponent `ProductFormModal` w trybie `create` lub `edit`. FAB w `CreateItemModal` otwiera formularz tworzenia i pozostaje nad przewijaną listą.
+- Modal dodawania używa opcji `closeOnBackdrop=false` i `closeOnEscape=false`; może zostać zamknięty przyciskiem X albo `Zamknij`. Modal edycji zachowuje domyślne zamykanie backdropem i Escape.
 - Po zapisie formularz usuwa tylko nazwę, zachowuje ilość, jednostkę i kategorię oraz ponownie skupia pole nazwy. Zapis jest blokowany podczas oczekującego `upsert/bulkApply`.
 - Formularz tworzenia zachowuje stan `recurring` dla kolejnych produktów dodawanych bez zamknięcia modala.
 - Opcja `recurring` pozostaje w sekcji „Szczegóły produktu” i jest dostępna po jej rozwinięciu; sekcja ma ograniczoną wysokość i przewijanie na małym ekranie.
 - `Dialog` dodawania może używać pozycjonowania `top`; na telefonie panel jest przy górnej krawędzi, na większych ekranach pozostaje wyśrodkowany.
 - `ModalSurface` dostosowuje maksymalną wysokość panelu do `visualViewport.height` i obsługuje zmianę wysokości oraz przewijanie zawartości przy klawiaturze ekranowej.
-- Formularz edycji używa `Dialog` z pozycjonowaniem `top`, a zapis kończy się zamknięciem tylko po udanym promise repozytorium.
+- Formularz edycji używa tego samego `ProductFormModal` z pozycjonowaniem `top`; inicjalizacja odtwarza dane aktualnego produktu, a zapis zamyka modal tylko po udanym promise repozytorium.
+- Dolny wiersz formularza ma przyciski `Zapisz` po lewej i `Zamknij` po prawej. Obszar pól przewija się niezależnie od tego wiersza, który pozostaje widoczny przy zmianie wysokości `Visual Viewport`.
 - Operacje zapisujące mają ref-blokadę przed stanem React oraz `try/catch/finally`, aby uniknąć wielokrotnego wywołania i pozostawienia `saving`.
 - Sortowanie realizuje czysta funkcja `sortItems`: domyślny tryb kategorii zachowuje kolejność kategorii i sortuje produkty wewnątrz każdej z nich po nazwie rosnąco. Tryby nazwy i czasu sortują jedną globalną listę produktów niezależnie od kategorii, rosnąco lub malejąco. Dla sortowania nazwy/czasu UI ukrywa nagłówki kategorii. Produkty kupione pozostają na końcu listy globalnej lub swojej grupy w trybie kategorii; wybrany kierunek obowiązuje osobno wśród kupionych i niekupionych.
 - Widok listy musi dobierać prezentację do trybu sortowania: kategorie grupują tylko produkty w trybie kategorii, natomiast dla nazwy i czasu renderowane są pojedyncze, płaskie listy bez sekcji kategorii. Filtry i wyszukiwanie stosują się przed wyświetleniem wyników w każdym z widoków.

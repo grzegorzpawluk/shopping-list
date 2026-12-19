@@ -9,6 +9,7 @@ interface DialogProps {
   closeOnBackdrop?: boolean
   closeOnEscape?: boolean
   placement?: 'center' | 'top'
+  fixedFooter?: boolean
 }
 
 export function Dialog({ placement = 'center', ...props }: DialogProps) {

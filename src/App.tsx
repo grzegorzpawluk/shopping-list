@@ -1,4 +1,4 @@
-import { AddItemBar } from './features/items/AddItemBar'
+import { CreateItemModal } from './features/items/CreateItemModal'
 import { ItemList } from './features/items/ItemList'
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt'
 import { strings } from './lib/strings'
@@ -11,7 +11,7 @@ function App() {
         <h1 className="text-xl font-bold sm:text-2xl">{strings.appTitle}</h1>
       </header>
       <ItemList />
-      <AddItemBar />
+      <CreateItemModal />
     </main>
   )
 }

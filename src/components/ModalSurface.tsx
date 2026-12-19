@@ -10,6 +10,7 @@ interface ModalSurfaceProps {
   placement: 'center' | 'bottom' | 'top'
   closeOnBackdrop?: boolean
   closeOnEscape?: boolean
+  fixedFooter?: boolean
 }
 
 export function ModalSurface({
@@ -20,6 +21,7 @@ export function ModalSurface({
   placement,
   closeOnBackdrop = true,
   closeOnEscape = true,
+  fixedFooter = false,
 }: ModalSurfaceProps) {
   const titleId = useId()
   const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -110,11 +112,11 @@ export function ModalSurface({
       <section
         aria-labelledby={titleId}
         aria-modal="true"
-        className={`overflow-y-auto overscroll-contain bg-white p-4 text-slate-950 shadow-xl sm:p-5 dark:bg-slate-900 dark:text-white ${panelClasses}`}
+        className={`flex min-h-0 flex-col overflow-hidden bg-white p-4 text-slate-950 shadow-xl sm:p-5 dark:bg-slate-900 dark:text-white ${panelClasses}`}
         ref={panelRef}
         role="dialog"
       >
-        <header className="mb-3 flex min-w-0 items-center justify-between gap-2">
+        <header className="mb-3 flex min-w-0 shrink-0 items-center justify-between gap-2">
           <h2 className="min-w-0 text-lg font-semibold sm:text-xl" id={titleId}>
             {title}
           </h2>
@@ -128,7 +130,15 @@ export function ModalSurface({
             ×
           </Button>
         </header>
-        {children}
+        <div
+          className={
+            fixedFooter
+              ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+              : 'min-h-0 flex-1 overflow-y-auto overscroll-contain'
+          }
+        >
+          {children}
+        </div>
       </section>
     </div>
   )
