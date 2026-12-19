@@ -3,15 +3,19 @@
 Plik: `docs/spec.md` · Status: v1.1 · Odpowiada na pytanie **CO** budujemy.
 
 ## 1. Cel
+
 Szybka, wygodna lista zakupów na telefon (PWA), działająca offline, z miesięcznym resetem i — w późniejszej fazie — współdzieleniem listy z żoną w czasie rzeczywistym.
 
 ## 2. Użytkownicy
+
 - Ja (właściciel) i żona. Oboje korzystają głównie na telefonie, często w sklepie (jedna ręka, słaby zasięg).
 
 ## 3. Poza zakresem (non-goals)
+
 Ceny i budżet, skanowanie kodów, wiele list, powiadomienia push, aplikacja natywna, współdzielenie z więcej niż jednym gospodarstwem.
 
 ## 4. Historyjki użytkownika
+
 - U1: Dodaję produkt z ilością i jednostką, żeby wiedzieć, ile kupić.
 - U2: Przypisuję produkt do kategorii, żeby lista odpowiadała układowi sklepu.
 - U3: W sklepie odznaczam kupione produkty, żeby widzieć, co zostało.
@@ -24,33 +28,34 @@ Ceny i budżet, skanowanie kodów, wiele list, powiadomienia push, aplikacja nat
 
 Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 
-| ID | Wymaganie | Pri |
-|----|-----------|-----|
-| FR-1 | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne") | M |
-| FR-1a | Wykrywanie duplikatów po nazwie (patrz „Unikalność nazwy" w pkt 7): przy dodawaniu i zmianie nazwy produkt o tej samej znormalizowanej nazwie jest traktowany jako ten sam produkt, a ilości się sumują (mleko 1 l + 2 l = 3 l) | M |
-| FR-2 | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez ~5 s) | M |
-| FR-3 | Zmiana ilości przyciskami +/− bez wchodzenia w edycję | M |
-| FR-4 | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone | M |
-| FR-5 | Kategorie: domyślny zestaw + dodawanie, zmiana nazwy, usuwanie, zmiana kolejności | M |
-| FR-6 | Widok pogrupowany wg kategorii (zwijane sekcje, licznik „kupione/wszystkie") | M |
-| FR-7 | Sortowanie: wg kategorii (domyślnie), alfabetycznie, wg czasu dodania; kupione zawsze na dole | M |
-| FR-8 | Filtr: wszystkie / do kupienia / kupione; wyszukiwanie po nazwie | M |
-| FR-9 | Pole `recurring` („stały produkt") ustawiane w edycji | M |
-| FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s | M |
-| FR-11 | Eksport listy do pliku JSON i import (z walidacją schematu) | M |
-| FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki); podpowiedź wskazuje istniejący produkt zamiast tworzyć duplikat | N |
-| FR-13 | Działanie offline, instalacja jako PWA | M |
-| FR-14 | Logowanie przez Google | S |
-| FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków) | S |
-| FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany | S |
-| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu (scalanie duplikatów wg FR-1a) | S |
+| ID    | Wymaganie                                                                                                                                                                                                                       | Pri |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| FR-1  | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne")                                                                                                                                | M   |
+| FR-1a | Wykrywanie duplikatów po nazwie (patrz „Unikalność nazwy" w pkt 7): przy dodawaniu i zmianie nazwy produkt o tej samej znormalizowanej nazwie jest traktowany jako ten sam produkt, a ilości się sumują (mleko 1 l + 2 l = 3 l) | M   |
+| FR-2  | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez ~5 s)                                                                                                                                       | M   |
+| FR-3  | Zmiana ilości przyciskami +/− bez wchodzenia w edycję                                                                                                                                                                           | M   |
+| FR-4  | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone                                                                                                                                            | M   |
+| FR-5  | Kategorie: domyślny zestaw + dodawanie, zmiana nazwy, usuwanie, zmiana kolejności                                                                                                                                               | M   |
+| FR-6  | Widok pogrupowany wg kategorii (zwijane sekcje, licznik „kupione/wszystkie")                                                                                                                                                    | M   |
+| FR-7  | Sortowanie: wg kategorii (domyślnie), alfabetycznie, wg czasu dodania; kupione zawsze na dole                                                                                                                                   | M   |
+| FR-8  | Filtr: wszystkie / do kupienia / kupione; wyszukiwanie po nazwie                                                                                                                                                                | M   |
+| FR-9  | Pole `recurring` („stały produkt") ustawiane w edycji                                                                                                                                                                           | M   |
+| FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s                                                                                       | M   |
+| FR-11 | Eksport listy do pliku JSON i import (z walidacją schematu)                                                                                                                                                                     | M   |
+| FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki); podpowiedź wskazuje istniejący produkt zamiast tworzyć duplikat                                                        | N   |
+| FR-13 | Działanie offline, instalacja jako PWA                                                                                                                                                                                          | M   |
+| FR-14 | Logowanie przez Google                                                                                                                                                                                                          | S   |
+| FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków)                                                                                                                                               | S   |
+| FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany                                                                                                                                    | S   |
+| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu (scalanie duplikatów wg FR-1a)                                                                                                                     | S   |
 
 ## 6. Kryteria akceptacji (kluczowe)
+
 - **FR-1:** Pusta nazwa → komunikat i brak zapisu. Enter w polu nazwy dodaje produkt i zostawia fokus w polu (szybkie dodawanie wielu).
 - **FR-1a:**
-  - „Mleko" 1 l, potem dodanie „ mleko  2 L" → dialog: „Mleko już jest na liście (1 l). Dodać do istniejącego? Razem: 3 l". Po potwierdzeniu na liście jest jeden produkt: 3 l. Opcje: *Dodaj do istniejącego* / *Dodaj osobno* / *Anuluj*.
+  - „Mleko" 1 l, potem dodanie „ mleko 2 L" → dialog: „Mleko już jest na liście (1 l). Dodać do istniejącego? Razem: 3 l". Po potwierdzeniu na liście jest jeden produkt: 3 l. Opcje: _Dodaj do istniejącego_ / _Dodaj osobno_ / _Anuluj_.
   - Normalizacja nazwy: trim, małe litery, zwinięte spacje, bez znaków diakrytycznych („Zażółć" = „zazolc", „Jajka" = „jajka ").
-  - Ta sama jednostka → ilości się sumują. g↔kg i ml↔l są przeliczane do jednostki istniejącego produktu (500 g + 1 kg przy istniejącym kg = 1,5 kg). Jednostki niewspółmierne (np. szt i kg) nie sumują się: dialog oferuje tylko *Dodaj osobno* / *Anuluj*.
+  - Ta sama jednostka → ilości się sumują. g↔kg i ml↔l są przeliczane do jednostki istniejącego produktu (500 g + 1 kg przy istniejącym kg = 1,5 kg). Jednostki niewspółmierne (np. szt i kg) nie sumują się: dialog oferuje tylko _Dodaj osobno_ / _Anuluj_.
   - Duplikat jest kupiony → dialog proponuje przywrócenie (checked=false) z nową ilością.
   - Produkt usunięty (soft delete) nie jest duplikatem.
   - Zmiana nazwy w edycji na istniejącą → ten sam dialog; po scaleniu edytowany produkt jest soft-deleted, a ilości sumują się.
@@ -64,55 +69,73 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 ## 7. Model danych
 
 ```ts
-type Unit = 'szt' | 'kg' | 'g' | 'l' | 'ml' | 'opak';
+type Unit = 'szt' | 'kg' | 'g' | 'l' | 'ml' | 'opak'
 
 interface Item {
-  id: string;            // uuid
-  name: string;
-  qty: number;           // > 0
-  unit: Unit;
-  categoryId: string;
-  checked: boolean;
-  recurring: boolean;
-  createdAt: number;     // ms
-  updatedAt: number;     // ms
-  deletedAt: number | null; // soft delete
+  id: string // uuid
+  name: string
+  qty: number // > 0
+  unit: Unit
+  categoryId: string
+  checked: boolean
+  recurring: boolean
+  createdAt: number // ms
+  updatedAt: number // ms
+  deletedAt: number | null // soft delete
 }
 
 interface Category {
-  id: string;
-  name: string;
-  order: number;
-  updatedAt: number;
-  deletedAt: number | null;
+  id: string
+  name: string
+  order: number
+  updatedAt: number
+  deletedAt: number | null
 }
 
 interface ExportFile {
-  version: 1;
-  exportedAt: number;
-  categories: Category[];
-  items: Item[];
+  version: 1
+  exportedAt: number
+  categories: Category[]
+  items: Item[]
 }
 ```
 
 Domyślne kategorie: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Napoje, Chemia i higiena, Inne (kategorii „Inne" nie można usunąć; usunięcie innej przenosi jej produkty do „Inne").
 
 ### Unikalność nazwy (FR-1a)
+
 Nazwa jest kluczem logicznym produktu: `normalizeName(name)` = trim → małe litery → zwinięte spacje → usunięte znaki diakrytyczne. Wartość nie jest zapisywana, tylko liczona. Unikalność dotyczy produktów z `deletedAt = null` i obowiązuje tylko w aplikacji (nie w bazie), więc przy synchronizacji dwóch urządzeń duplikat może powstać chwilowo, a scalenie następuje przy najbliższym dodaniu lub edycji.
 Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary jednostek nie są przeliczane.
 
 ## 8. UX
+
 - **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; lista pogrupowana; na dole stałe pole „Dodaj produkt…" (nad klawiaturą), przy nim wybór ilości/kategorii (rozwijany panel).
 - **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, (później) Konto i udostępnianie.
 - Mobile-first (szerokość 360–430 px), obsługa jedną ręką, min. cele dotykowe 44 px, jasny i ciemny motyw wg systemu.
 - Język interfejsu: polski.
 
+### Wymagania UI mobile-first
+
+- Wszystkie widoki muszą działać bez poziomego przewijania od 320 px.
+- Nazwa produktu ma mieć pierwszeństwo w przestrzeni wiersza, może się zawijać i nie może nachodzić na ilość ani przyciski.
+- Wiersz produktu musi zachowywać min. 44 px wysokości aktywnego obszaru oraz mieć elastyczny układ na wąskich ekranach.
+- Ilość, jednostka i przyciski +/- pozostają czytelne; edycja i usunięcie są dyskretne, ale zachowują cele dotykowe 44 px.
+- Nagłówki kategorii są kompaktowe, wyraźnie odróżnione od produktów i pokazują dyskretnie liczbę kupionych/wszystkich.
+- Wyszukiwanie, filtry i sortowanie muszą być łatwe do użycia przy 320 px i przy wykorzystaniu większego ekranu.
+- Panel dodawania musi być zwężony w stanie podstawowym i rozwijać szczegóły dopiero po wyborze. Szczegóły nie mogą stale zajmować znaczącej części ekranu.
+- Dolny panel musi uwzględniać klawiaturę ekranową i `safe-area-inset-bottom`, nie może niechcący zasłaniać aktywnych pozycji listy.
+- Arkusze i dialogi mają ograniczać wysokość do wysokości viewportu, przewijać treść pionowo i mieścić się na ekranie bez poziomego przewijania.
+- Jasny i ciemny motyw zachowują tę samą hierarchię informacji. Akcenty są oszczędne; stany hover, active, focus i disabled muszą być widoczne.
+- Długi tekst kategorii i nazwy produktu musi być obsługiwany przez zawijanie lub elastyczne skrócenie bez utraty dostępnych działań.
+
 ## 9. Wymagania niefunkcjonalne
+
 - Pierwsze wyświetlenie < 2 s na średnim telefonie; bundle < 250 kB gzip.
 - Dane wyłącznie na urządzeniu (MVP) lub w prywatnym gospodarstwie (sync); brak analityki i trackerów.
 - Strict TS, testy jednostkowe logiki (sortowanie, grupowanie, reset, walidacja importu).
 
 ## 10. Projekt synchronizacji (faza S)
+
 - **Backend:** Firebase plan Spark (darmowy): Auth (Google) + Firestore.
 - **Struktura:**
   - `households/{hid}` → `{ name, memberUids: string[], inviteCode, createdAt }`
@@ -123,9 +146,11 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 - **Migracja:** przy pierwszym logowaniu: „Wysłać lokalną listę do gospodarstwa?" → upload (merge po `id`).
 
 ## 11. Ryzyka
+
 - Reguły Firestore zbyt luźne → przegląd i test w emulatorze przed wdrożeniem.
 - iOS Safari ogranicza PWA (m.in. czyszczenie danych po dłuższej nieaktywności) → eksport JSON jako backup; przypomnienie o backupie.
 - Zakres rośnie → trzymać się non-goals i priorytetów.
 
 ## 12. Definition of Done (zadanie)
+
 Kryteria akceptacji spełnione, testy przechodzą, lint i typecheck bez błędów, działa na realnym telefonie, `docs/tasks.md` zaktualizowany.

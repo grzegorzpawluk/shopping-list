@@ -54,19 +54,19 @@ export function ModalSurface({
       : 'items-center justify-center p-4'
   const panelClasses =
     placement === 'bottom'
-      ? 'w-full max-w-lg rounded-t-2xl'
-      : 'w-full max-w-lg rounded-2xl'
+      ? 'w-full max-w-2xl rounded-t-[var(--ui-panel-radius)] pb-[calc(1rem+env(safe-area-inset-bottom))]'
+      : 'w-full max-w-lg rounded-[var(--ui-panel-radius)]'
 
   return (
     <div className={`fixed inset-0 z-50 flex bg-black/50 ${placementClasses}`}>
       <section
         aria-labelledby={titleId}
         aria-modal="true"
-        className={`max-h-[90vh] overflow-y-auto bg-white p-5 text-slate-950 shadow-xl dark:bg-slate-900 dark:text-white ${panelClasses}`}
+        className={`max-h-[88vh] overflow-y-auto bg-white p-4 text-slate-950 shadow-xl sm:p-5 dark:bg-slate-900 dark:text-white ${panelClasses}`}
         role="dialog"
       >
-        <header className="mb-4 flex items-center justify-between gap-4">
-          <h2 className="text-xl font-semibold" id={titleId}>
+        <header className="mb-3 flex min-w-0 items-center justify-between gap-2">
+          <h2 className="min-w-0 text-lg font-semibold sm:text-xl" id={titleId}>
             {title}
           </h2>
           <Button

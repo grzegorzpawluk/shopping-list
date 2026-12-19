@@ -258,7 +258,7 @@ export function CategoryManager({
         <p role="alert">{strings.categoryLoadError}</p>
       ) : (
         <>
-          <form className="mb-5 flex gap-2" onSubmit={handleAdd}>
+          <form className="mb-4 flex min-w-0 gap-2" onSubmit={handleAdd}>
             <label className="sr-only" htmlFor="new-category-name">
               {strings.categoryName}
             </label>
@@ -289,7 +289,7 @@ export function CategoryManager({
 
               return (
                 <li
-                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700"
+                  className="flex flex-wrap items-center gap-1.5 rounded-[var(--ui-control-radius)] border border-slate-200 p-2 dark:border-slate-700"
                   key={category.id}
                 >
                   {isEditing ? (

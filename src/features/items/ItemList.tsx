@@ -82,14 +82,14 @@ function ItemRow({
 
   return (
     <li
-      className={`rounded-lg border p-1 ${
+      className={`rounded-[var(--ui-control-radius)] border px-2 py-1.5 ${
         checked
           ? 'border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800'
           : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900'
       }`}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 p-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 sm:flex sm:flex-wrap">
+        <label className="col-span-2 flex min-h-11 min-w-0 cursor-pointer items-center gap-2 py-1 sm:flex-1">
           <input
             aria-label={
               checked
@@ -104,7 +104,7 @@ function ItemRow({
             type="checkbox"
           />
           <span
-            className={`min-w-0 flex-1 ${
+            className={`min-w-0 flex-1 break-words text-sm leading-5 sm:text-base ${
               checked
                 ? 'text-slate-500 line-through dark:text-slate-400'
                 : 'text-slate-950 dark:text-white'
@@ -116,7 +116,7 @@ function ItemRow({
 
         <div
           aria-label={strings.quantityControls(item.name)}
-          className="flex items-center gap-1"
+          className="flex items-center gap-1 justify-self-start"
           role="group"
         >
           <Button
@@ -142,22 +142,24 @@ function ItemRow({
           </Button>
         </div>
 
-        <Button
-          aria-label={strings.editItem(item.name)}
-          className="px-2 text-sm"
-          onClick={() => onEdit(item)}
-          variant="secondary"
-        >
-          {strings.edit}
-        </Button>
-        <Button
-          aria-label={strings.deleteItem(item.name)}
-          className="px-2 text-sm"
-          onClick={() => onDelete(item)}
-          variant="danger"
-        >
-          {strings.delete}
-        </Button>
+        <div className="flex justify-end gap-1.5 sm:contents">
+          <Button
+            aria-label={strings.editItem(item.name)}
+            className="px-2 text-sm"
+            onClick={() => onEdit(item)}
+            variant="secondary"
+          >
+            {strings.edit}
+          </Button>
+          <Button
+            aria-label={strings.deleteItem(item.name)}
+            className="px-2 text-sm"
+            onClick={() => onDelete(item)}
+            variant="danger"
+          >
+            {strings.delete}
+          </Button>
+        </div>
       </div>
     </li>
   )
@@ -294,9 +296,12 @@ export function ItemList({ repository }: ItemListProps) {
   )
 
   return (
-    <section aria-labelledby="items-heading" className="mx-auto max-w-xl px-4">
+    <section
+      aria-labelledby="items-heading"
+      className="mx-auto max-w-3xl px-3 sm:px-4"
+    >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold" id="items-heading">
+        <h2 className="text-base font-semibold sm:text-lg" id="items-heading">
           {strings.itemsSection}
         </h2>
         <Button
@@ -336,7 +341,7 @@ export function ItemList({ repository }: ItemListProps) {
               />
             </label>
 
-            <fieldset className="flex flex-wrap gap-2">
+            <fieldset className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
               <legend className="sr-only">{strings.itemFilter}</legend>
               {(
                 [
@@ -346,7 +351,7 @@ export function ItemList({ repository }: ItemListProps) {
                 ] as const
               ).map(([value, label]) => (
                 <label
-                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-blue-700 ${
+                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--ui-control-radius)] border px-1 text-sm sm:justify-start sm:px-3 ${
                     filter === value
                       ? 'border-blue-700 bg-blue-50 dark:bg-blue-950'
                       : 'border-slate-300 dark:border-slate-600'
@@ -414,7 +419,7 @@ export function ItemList({ repository }: ItemListProps) {
                       <Button
                         aria-controls={listId}
                         aria-expanded={!isCollapsed}
-                        className="flex w-full items-center justify-between gap-2 text-left"
+                        className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left"
                         onClick={() =>
                           setCollapsedCategoryIds((current) => {
                             const next = new Set(current)

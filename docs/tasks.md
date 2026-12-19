@@ -4,18 +4,21 @@ Plik: `docs/tasks.md` · Realizuj po kolei, po jednym zadaniu. Oznaczenie 🔍 =
 Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ## Faza 0 — Przygotowanie
+
 - [ ] **T-00** Repo na GitHubie, lokalny klon, otwarte w VSCode; dodane `.github/copilot-instructions.md` i `docs/{spec,plan,tasks}.md`; pierwszy commit.
 
 ## Faza 1 — MVP lokalne
 
 ### Fundament
+
 - [x] **T-01** Szkielet: `npm create vite@latest` (React + TS), Tailwind, ESLint, Prettier, Vitest + RTL; skrypty `lint`, `typecheck`, `test`; strict TS.
-  *Akceptacja:* `npm run dev`, `lint`, `typecheck`, `test` działają (jeden przykładowy test).
+      _Akceptacja:_ `npm run dev`, `lint`, `typecheck`, `test` działają (jeden przykładowy test).
 - [x] **T-02** Typy domenowe (`src/data/types.ts`), interfejs `ListRepository`, `DexieRepository`, seed domyślnych kategorii przy pierwszym uruchomieniu.
-  *Akceptacja:* testy repozytorium (upsert, soft delete, subskrypcja); seed nie dubluje kategorii. FR: model danych.
+      _Akceptacja:_ testy repozytorium (upsert, soft delete, subskrypcja); seed nie dubluje kategorii. FR: model danych.
 - [x] **T-03** Hooki `useItems`, `useCategories`, `useActions` + wspólne komponenty UI (Button, Sheet, Dialog, Toast z akcją „Cofnij").
 
 ### Produkty
+
 - [x] **T-04** Dodawanie produktu (pasek na dole, Enter dodaje i zostawia fokus). FR-1.
 - [x] **T-05** Lista produktów + odznaczanie (kupione przekreślone, trwałe po odświeżeniu). FR-4.
 - [x] **T-06** Zmiana ilości +/− i edycja produktu w arkuszu (nazwa, ilość, jednostka, kategoria, `recurring`). FR-2, FR-3, FR-9.
@@ -24,28 +27,33 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-07b** 🔍 Integracja duplikatów w UI: dialog przy dodawaniu (poprawka do T-04), dialog przy zmianie nazwy w edycji (poprawka do T-06), scalenie przez `bulkApply` (jeden produkt zaktualizowany, drugi soft-deleted), obsługa kupionego duplikatu (przywrócenie), wariant bez sumowania dla niewspółmiernych jednostek, cofnięcie przez Toast. FR-1a.
 
 ### Kategorie, sortowanie
+
 - [x] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.
 - [x] **T-09** Widok pogrupowany: sekcje zwijane, licznik kupione/wszystkie, wybór sortowania. FR-6, FR-7.
 - [x] **T-10** Zarządzanie kategoriami: dodaj, zmień nazwę, usuń (produkty → „Inne"), kolejność (przyciski ↑↓). FR-5.
 - [x] **T-11** Filtr (wszystkie/do kupienia/kupione) i wyszukiwanie po nazwie. FR-8.
 
 ### Reset i kopia zapasowa
+
 - [ ] **T-12** 🔍 Logika `reset.ts` (tryby A i B) z testami jednostkowymi + dialog „Nowy miesiąc" z potwierdzeniem i cofnięciem (przez `bulkApply`). FR-10.
 - [ ] **T-13** 🔍 Eksport do JSON i import z walidacją schematu (np. zod), tryby zastąp/scal, test niepoprawnego pliku. FR-11. Tryb scalania łączy duplikaty wg FR-1a (bez dialogu).
-- [ ] **T-14** Dopracowanie mobilne: układ 360–430 px, cele dotykowe ≥ 44 px, klawiatura nie zasłania paska dodawania, motyw jasny/ciemny.
+- [x] **T-14** Dopracowanie mobilne i redesign: kompaktowa lista, responsywne 320–1440 px, cele dotykowe ≥ 44 px, łatwy panel dodawania, safe area i klawiatura, spójne arkusze/dialogi, motyw jasny/ciemny. Akceptacja: brak poziomego przewijania, długie nazwy się zawijają, panel nie zasłania listy.
 - [ ] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
 
 ## Faza 2 — PWA i wdrożenie
+
 - [ ] **T-16** `vite-plugin-pwa`: manifest, ikony (192/512 + maskable), service worker, prompt aktualizacji. FR-13.
 - [ ] **T-17** Deploy na Cloudflare Pages (lub Netlify) z GitHuba.
 - [ ] **T-18** Test na telefonie: instalacja na ekranie głównym, tryb samolotowy, Lighthouse PWA. **Checklista ręczna:** dodaj/odznacz/reset offline; po odświeżeniu dane są; eksport działa.
 - [ ] **T-19** ✋ Tydzień realnego użytkowania → spisz uwagi do ewentualnej Fazy 3.
 
 ## Faza 3 — Dopieszczenie (opcjonalnie)
+
 - [ ] **T-20** Autouzupełnianie nazw z historii z auto-kategorią i jednostką. FR-12. Podpowiedź istniejącego produktu zamiast duplikatu (użyj `findDuplicate`).
 - [ ] **T-21** Drag & drop kategorii, animacje, haptyka (`navigator.vibrate`).
 
 ## Faza 4 — Synchronizacja
+
 - [ ] **T-30** Konfiguracja Firebase: projekt (plan Spark), aplikacja webowa, włączone Auth (Google) i Firestore, `.env.local`, Firebase Emulator Suite lokalnie.
 - [ ] **T-31** Logowanie przez Google: hook `useAuth`, ekran „Zaloguj", wylogowanie. Aplikacja nadal działa bez logowania. FR-14.
 - [ ] **T-32** Gospodarstwo: utworzenie, kod zaproszenia, dołączenie drugą osobą. FR-15.
@@ -56,5 +64,6 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [ ] **T-37** Wdrożenie: zmienne `VITE_FIREBASE_*` w hostingu, autoryzowana domena w Firebase Auth, zaproszenie żony.
 
 ## Faza 5 — Utrzymanie
+
 - [ ] **T-40** Cykliczny backup JSON (przypomnienie raz w miesiącu przy resecie).
 - [ ] **T-41** Aktualizacja zależności co kilka miesięcy (`npm outdated`).

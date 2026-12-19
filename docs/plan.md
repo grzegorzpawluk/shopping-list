@@ -4,17 +4,17 @@ Plik: `docs/plan.md` · Odpowiada na pytanie **JAK** budujemy (zgodnie z `docs/s
 
 ## 1. Decyzje architektoniczne
 
-| # | Decyzja | Uzasadnienie |
-|---|---------|--------------|
-| D1 | PWA zamiast aplikacji natywnej | Najszybsza droga, jedna baza kodu, instalacja z przeglądarki |
-| D2 | Vite + React + TS strict | Znany stack, szybki dev loop |
-| D3 | Tailwind CSS | Szybkie, spójne style mobile-first |
-| D4 | Dexie (IndexedDB) jako storage MVP | Offline, reaktywne zapytania (`useLiveQuery`), większe limity niż localStorage |
-| D5 | Interfejs `ListRepository` | Podmiana na Firestore bez zmian w UI |
-| D6 | Soft delete + `updatedAt` od początku | Gotowość pod synchronizację |
-| D7 | Firebase Spark do sync | Darmowy, realtime, offline, Google Auth |
-| D8 | Hosting: Cloudflare Pages (lub Netlify) | Darmowy, deploy z GitHuba |
-| D9 | Brak routera w MVP | Jeden ekran + dialogi/arkusze; router dodać, jeśli zajdzie potrzeba |
+| #   | Decyzja                                                                                                            | Uzasadnienie                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| D1  | PWA zamiast aplikacji natywnej                                                                                     | Najszybsza droga, jedna baza kodu, instalacja z przeglądarki                     |
+| D2  | Vite + React + TS strict                                                                                           | Znany stack, szybki dev loop                                                     |
+| D3  | Tailwind CSS                                                                                                       | Szybkie, spójne style mobile-first                                               |
+| D4  | Dexie (IndexedDB) jako storage MVP                                                                                 | Offline, reaktywne zapytania (`useLiveQuery`), większe limity niż localStorage   |
+| D5  | Interfejs `ListRepository`                                                                                         | Podmiana na Firestore bez zmian w UI                                             |
+| D6  | Soft delete + `updatedAt` od początku                                                                              | Gotowość pod synchronizację                                                      |
+| D7  | Firebase Spark do sync                                                                                             | Darmowy, realtime, offline, Google Auth                                          |
+| D8  | Hosting: Cloudflare Pages (lub Netlify)                                                                            | Darmowy, deploy z GitHuba                                                        |
+| D9  | Brak routera w MVP                                                                                                 | Jeden ekran + dialogi/arkusze; router dodać, jeśli zajdzie potrzeba              |
 | D10 | Unikalność produktu po znormalizowanej nazwie, egzekwowana w warstwie aplikacji (nie w bazie), z sumowaniem ilości | Wymóg użytkownika (mleko 1 l + 2 l = 3 l); działa tak samo dla Dexie i Firestore |
 
 ## 2. Struktura projektu
@@ -39,13 +39,13 @@ src/
 
 ```ts
 interface ListRepository {
-  subscribeItems(cb: (items: Item[]) => void): () => void;
-  subscribeCategories(cb: (c: Category[]) => void): () => void;
-  upsertItem(item: Item): Promise<void>;
-  softDeleteItem(id: string): Promise<void>;
-  upsertCategory(c: Category): Promise<void>;
-  softDeleteCategory(id: string): Promise<void>;
-  bulkApply(changes: { items?: Item[]; categories?: Category[] }): Promise<void>; // reset, import, undo
+  subscribeItems(cb: (items: Item[]) => void): () => void
+  subscribeCategories(cb: (c: Category[]) => void): () => void
+  upsertItem(item: Item): Promise<void>
+  softDeleteItem(id: string): Promise<void>
+  upsertCategory(c: Category): Promise<void>
+  softDeleteCategory(id: string): Promise<void>
+  bulkApply(changes: { items?: Item[]; categories?: Category[] }): Promise<void> // reset, import, undo
 }
 ```
 
@@ -54,33 +54,51 @@ Hooki (`useItems`, `useCategories`, `useActions`) opakowują repozytorium; kompo
 ## 4. Fazy
 
 ### Faza 0 — Przygotowanie (poza kodem)
+
 Konta, narzędzia, repo, dokumenty `docs/` i instrukcje Copilota (patrz sekcja „Co przygotować").
 
 ### Faza 1 — MVP lokalne (1–2 weekendy)
+
 Szkielet, model, lista, kategorie, sortowanie/filtry, reset miesiąca, eksport/import.
 **Wynik:** w pełni działająca lokalna aplikacja w przeglądarce.
 
 ### Faza 2 — PWA i wdrożenie (kilka godzin)
+
 Manifest, service worker, ikony, deploy na Cloudflare Pages, instalacja na telefonie, test offline.
 **Wynik:** używasz aplikacji w sklepie. **Tu warto zacząć realnie korzystać** i zebrać uwagi przed synchronizacją.
 
 ### Faza 3 — Dopieszczenie (opcjonalnie)
+
 Autouzupełnianie (FR-12), ciemny motyw, animacje, drag & drop kategorii.
 
 ### Faza 4 — Synchronizacja (1–2 weekendy)
+
 Projekt Firebase, Auth Google, model gospodarstwa i zaproszeń, `FirestoreRepository`, reguły bezpieczeństwa + testy w emulatorze, migracja danych lokalnych, test z drugim urządzeniem.
 **Wynik:** Ty i żona na jednej liście.
 
 ### Faza 5 — Utrzymanie
+
 Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 
 ## 5. Strategia testów
+
 - **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw, wykrywanie duplikatów, sumowanie i przeliczanie jednostek.
 - **Komponentowe (RTL):** dodanie produktu, odznaczenie, dialog resetu z cofnięciem.
 - **Ręczne na telefonie:** checklista z `tasks.md` (offline, instalacja, klawiatura mobilna).
 - **Faza sync:** Firebase Emulator Suite dla reguł i repozytorium.
 
-## 6. Workflow z Copilotem
+## 6. System wizualny i responsywność
+
+- Tailwind CSS pozostaje źródłem klas layoutu i stanu; wspólne wartości kontrolki, promienia i odstępów są zdefiniowane jako tokeny CSS w `src/index.css`.
+- Widok bazuje na mobile-first: 320 px jest najmniejszą obsługiwaną szerokością, a kontrolki zachowują min. 44 px wysokości.
+- Lista używa elastycznych i responsywnych układów, bez stałych szerokości wymuszających overflow. Nazwa produktu zajmuje główną kolumnę, a ilość oraz akcje przenoszą się na drugi poziom na małym ekranie.
+- Dolny formularz dodawania pozostaje kompaktowy; rozwijane pola są opcjonalne i mają być używane jako uzupełnienie, a nie stały panel.
+- Wspólne komponenty `Button`, `Dialog`, `Sheet`, `ModalSurface` i `Toast` stanowią podstawę spójnych kształtów, focusów i stanów.
+- Arkusze i dialogi mają ograniczoną wysokość viewportu, obsługiwać przewijanie pionowe i safe area.
+- Preferencje jasnego/ciemnego motywu są zachowane bez wprowadzania osobnych wariantów layoutu.
+
+## 7. Workflow z Copilotem
+
 1. Tryb **Agent** w Copilot Chat; model wg uznania.
 2. Dla każdego zadania prompt:
    > Zrealizuj zadanie T-0X z docs/tasks.md zgodnie z docs/spec.md i docs/plan.md. Najpierw przedstaw plan zmian i poczekaj na akceptację.
@@ -89,7 +107,8 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 5. Zadania z oznaczeniem 🔍 przejrzyj szczególnie uważnie (logika resetu, import, reguły Firestore).
 6. Opcjonalnie: zapisz powtarzalny prompt jako `.github/prompts/task.prompt.md`, by wywoływać go jedną komendą.
 
-## 7. Wdrożenie
+## 8. Wdrożenie
+
 - Repo na GitHub → Cloudflare Pages (build: `npm run build`, output: `dist`).
 - Zmienne środowiskowe Firebase (`VITE_FIREBASE_*`) dodane w panelu hostingu (faza 4).
 - Każdy push do `main` = automatyczny deploy; gałąź robocza = podgląd.

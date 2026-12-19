@@ -7,6 +7,15 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: light dark;
+
+  --ui-control-size: 44px;
+  --ui-control-radius: 0.625rem;
+  --ui-panel-radius: 1rem;
+  --ui-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
+  --ui-border: rgb(203 213 225);
+  --ui-accent: rgb(29 78 216);
 }
 
 * {
@@ -23,4 +32,13 @@ button,
 input,
 select {
   font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

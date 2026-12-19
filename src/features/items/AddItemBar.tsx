@@ -257,7 +257,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
   return (
     <form
       aria-label={strings.addItemForm}
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
       onSubmit={handleSubmit}
     >
       <div className="mx-auto max-w-xl">
@@ -272,7 +272,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
         <label className="sr-only" htmlFor="add-item-name">
           {strings.itemName}
         </label>
-        <div className="flex gap-2">
+        <div className="flex min-w-0 gap-2">
           <input
             aria-describedby={
               error || categories.hasError || items.hasError
@@ -282,7 +282,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
             aria-invalid={error === strings.itemNameRequired}
             aria-required="true"
             autoComplete="off"
-            className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+            className="min-h-[var(--ui-control-size)] min-w-0 flex-1 rounded-[var(--ui-control-radius)] border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
             id="add-item-name"
             onChange={(event) => {
               setName(event.currentTarget.value)
@@ -292,7 +292,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
             ref={nameInputRef}
             value={name}
           />
-          <Button disabled={!canSubmit} type="submit">
+          <Button className="shrink-0" disabled={!canSubmit} type="submit">
             {isSaving ? strings.addingItem : strings.addItem}
           </Button>
         </div>
@@ -300,7 +300,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
         <Button
           aria-controls="add-item-details"
           aria-expanded={detailsOpen}
-          className="mt-2 px-2 text-sm"
+          className="mt-1 min-h-11 px-2 py-1 text-sm"
           onClick={() => setDetailsOpen((isOpen) => !isOpen)}
           type="button"
           variant="secondary"
@@ -309,7 +309,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
         </Button>
 
         <div
-          className="mt-2 grid grid-cols-3 gap-2"
+          className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3"
           hidden={!detailsOpen}
           id="add-item-details"
         >
@@ -357,7 +357,10 @@ export function AddItemBar({ repository }: AddItemBarProps) {
             </select>
           </label>
 
-          <label className="text-sm font-medium" htmlFor="add-item-category">
+          <label
+            className="col-span-2 text-sm font-medium sm:col-span-1"
+            htmlFor="add-item-category"
+          >
             {strings.category}
             <select
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white"

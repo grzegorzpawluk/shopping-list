@@ -179,7 +179,7 @@ export function EditItemSheet({
 
   return (
     <Sheet open onClose={onClose} title={strings.editItemTitle(item.name)}>
-      <form className="space-y-4" onSubmit={handleSubmit}>
+      <form className="space-y-3" onSubmit={handleSubmit}>
         <label className="block text-sm font-medium" htmlFor="edit-item-name">
           {strings.itemName}
           <input
@@ -195,7 +195,7 @@ export function EditItemSheet({
           />
         </label>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <label className="text-sm font-medium" htmlFor="edit-item-quantity">
             {strings.quantity}
             <input
