@@ -422,8 +422,10 @@ export function ItemList({ repository }: ItemListProps) {
                 onChange={(event) => {
                   if (
                     event.currentTarget.value === 'category' ||
-                    event.currentTarget.value === 'name' ||
-                    event.currentTarget.value === 'createdAt'
+                    event.currentTarget.value === 'nameAsc' ||
+                    event.currentTarget.value === 'nameDesc' ||
+                    event.currentTarget.value === 'createdAtAsc' ||
+                    event.currentTarget.value === 'createdAtDesc'
                   ) {
                     setSortMode(event.currentTarget.value)
                   }
@@ -431,8 +433,14 @@ export function ItemList({ repository }: ItemListProps) {
                 value={sortMode}
               >
                 <option value="category">{strings.sortByCategory}</option>
-                <option value="name">{strings.sortByName}</option>
-                <option value="createdAt">{strings.sortByCreatedAt}</option>
+                <option value="nameAsc">{strings.sortByNameAsc}</option>
+                <option value="nameDesc">{strings.sortByNameDesc}</option>
+                <option value="createdAtAsc">
+                  {strings.sortByCreatedAtAsc}
+                </option>
+                <option value="createdAtDesc">
+                  {strings.sortByCreatedAtDesc}
+                </option>
               </select>
             </label>
           </div>
@@ -442,17 +450,12 @@ export function ItemList({ repository }: ItemListProps) {
               {strings.noMatchingItems}
             </p>
           ) : sortMode !== 'category' ? (
-            <ul
-              aria-label={strings.itemsList}
-              className="space-y-2"
-            >
+            <ul aria-label={strings.itemsList} className="space-y-2">
               {sortedItems.map((item) => (
                 <ItemRow
                   item={item}
                   key={`${item.id}:${item.checked}`}
-                  onDelete={(selectedItem) =>
-                    void handleDelete(selectedItem)
-                  }
+                  onDelete={(selectedItem) => void handleDelete(selectedItem)}
                   onEdit={setEditingItem}
                   onToggle={handleToggle}
                   onQuantityChange={handleQuantityChange}

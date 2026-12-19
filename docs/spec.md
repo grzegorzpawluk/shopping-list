@@ -28,29 +28,30 @@ Ceny i budżet, skanowanie kodów, wiele list, powiadomienia push, aplikacja nat
 
 Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 
-| ID    | Wymaganie                                                                                                                                                                                                                       | Pri |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| FR-1  | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne")                                                                                                                                | M   |
-| FR-1a | Wykrywanie duplikatów po nazwie (patrz „Unikalność nazwy" w pkt 7): przy dodawaniu i zmianie nazwy produkt o tej samej znormalizowanej nazwie jest traktowany jako ten sam produkt, a ilości się sumują (mleko 1 l + 2 l = 3 l) | M   |
-| FR-2  | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez ~5 s)                                                                                                                                       | M   |
-| FR-3  | Zmiana ilości przyciskami +/− bez wchodzenia w edycję                                                                                                                                                                           | M   |
-| FR-4  | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone                                                                                                                                            | M   |
-| FR-5  | Kategorie: domyślny zestaw + dodawanie, zmiana nazwy, usuwanie, zmiana kolejności                                                                                                                                               | M   |
-| FR-6  | Widok pogrupowany wg kategorii (zwijane sekcje, licznik „kupione/wszystkie")                                                                                                                                                    | M   |
-| FR-7  | Sortowanie: wg kategorii (domyślnie), alfabetycznie lub wg czasu dodania. Sortowanie kategoriami grupuje produkty według kategorii; sortowanie nazwą lub czasem ukrywa kategorie i porządkuje wszystkie produkty globalnie. Kupione zawsze na dole listy lub swojej grupy | M |
-| FR-8  | Filtr: wszystkie / do kupienia / kupione; wyszukiwanie po nazwie                                                                                                                                                                | M   |
-| FR-9  | Pole `recurring` („stały produkt") ustawiane w edycji                                                                                                                                                                           | M   |
-| FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s                                                                                       | M   |
-| FR-11 | Eksport listy do pliku JSON i import (z walidacją schematu)                                                                                                                                                                     | M   |
-| FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki); podpowiedź wskazuje istniejący produkt zamiast tworzyć duplikat                                                        | N   |
-| FR-13 | Działanie offline, instalacja jako PWA                                                                                                                                                                                          | M   |
-| FR-14 | Logowanie przez Google                                                                                                                                                                                                          | S   |
-| FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków)                                                                                                                                               | S   |
-| FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany                                                                                                                                    | S   |
-| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu (scalanie duplikatów wg FR-1a)                                                                                                                     | S   |
+| ID    | Wymaganie                                                                                                                                                                                                                                                                                                                                               | Pri |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
+| FR-1  | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne")                                                                                                                                                                                                                                                        | M   |
+| FR-1a | Wykrywanie duplikatów po nazwie (patrz „Unikalność nazwy" w pkt 7): przy dodawaniu i zmianie nazwy produkt o tej samej znormalizowanej nazwie jest traktowany jako ten sam produkt, a ilości się sumują (mleko 1 l + 2 l = 3 l)                                                                                                                         | M   |
+| FR-2  | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez ~5 s)                                                                                                                                                                                                                                                               | M   |
+| FR-3  | Zmiana ilości przyciskami +/− bez wchodzenia w edycję                                                                                                                                                                                                                                                                                                   | M   |
+| FR-4  | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone                                                                                                                                                                                                                                                                    | M   |
+| FR-5  | Kategorie: domyślny zestaw + dodawanie, zmiana nazwy, usuwanie, zmiana kolejności                                                                                                                                                                                                                                                                       | M   |
+| FR-6  | Widok pogrupowany wg kategorii (zwijane sekcje, licznik „kupione/wszystkie")                                                                                                                                                                                                                                                                            | M   |
+| FR-7  | Sortowanie: wg kategorii (domyślnie; produkty w każdej kategorii po nazwie rosnąco), po nazwie rosnąco/malejąco lub po czasie dodania rosnąco/malejąco. Sortowanie kategoriami grupuje produkty według kategorii; sortowanie nazwą lub czasem ukrywa kategorie i porządkuje wszystkie produkty globalnie. Kupione zawsze na dole listy lub swojej grupy | M   |
+| FR-8  | Filtr: wszystkie / do kupienia / kupione; wyszukiwanie po nazwie                                                                                                                                                                                                                                                                                        | M   |
+| FR-9  | Pole `recurring` („stały produkt") ustawiane w edycji                                                                                                                                                                                                                                                                                                   | M   |
+| FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s                                                                                                                                                                                                               | M   |
+| FR-11 | Eksport listy do pliku JSON i import (z walidacją schematu)                                                                                                                                                                                                                                                                                             | M   |
+| FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki); podpowiedź wskazuje istniejący produkt zamiast tworzyć duplikat                                                                                                                                                                                | N   |
+| FR-13 | Działanie offline, instalacja jako PWA                                                                                                                                                                                                                                                                                                                  | M   |
+| FR-14 | Logowanie przez Google                                                                                                                                                                                                                                                                                                                                  | S   |
+| FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków)                                                                                                                                                                                                                                                                       | S   |
+| FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany                                                                                                                                                                                                                                                            | S   |
+| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu (scalanie duplikatów wg FR-1a)                                                                                                                                                                                                                                             | S   |
 
 ## 6. Kryteria akceptacji (kluczowe)
 
+- **FR-5:** Domyślny zestaw zawiera: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Konserwy i przetwory, Napoje, Chemia i higiena oraz Inne.
 - **FR-1:** Pusta nazwa → komunikat i brak zapisu. Enter w polu nazwy dodaje produkt i zostawia fokus w polu (szybkie dodawanie wielu).
 - **FR-1a:**
   - „Mleko" 1 l, potem dodanie „ mleko 2 L" → dialog: „Mleko już jest na liście (1 l). Dodać do istniejącego? Razem: 3 l". Po potwierdzeniu na liście jest jeden produkt: 3 l. Opcje: _Dodaj do istniejącego_ / _Dodaj osobno_ / _Anuluj_.
@@ -61,10 +62,10 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
   - Zmiana nazwy w edycji na istniejącą → ten sam dialog; po scaleniu edytowany produkt jest soft-deleted, a ilości sumują się.
 - **FR-4:** Zmiana stanu widoczna < 100 ms, trwała po odświeżeniu strony.
 - **FR-7:**
-  - Sortowanie wg kategorii pokazuje sekcje kategorii; produkty kupione są na dole swojej kategorii.
-  - Sortowanie alfabetyczne ukrywa nagłówki kategorii i sortuje wszystkie produkty z całej listy razem po nazwie, niezależnie od kategorii.
-  - Sortowanie wg czasu dodania ukrywa nagłówki kategorii i sortuje wszystkie produkty z całej listy razem po `createdAt`, od najnowszego.
-  - Przy sortowaniu globalnym produkty kupione są na dole całej listy; sortowanie nazwy lub czasu dotyczy kolejno produktów niekupionych i kupionych.
+  - Domyślne sortowanie wg kategorii pokazuje sekcje kategorii w ich kolejności; produkty w każdej sekcji (także kupione) są sortowane po nazwie rosnąco, a kupione pozostają na dole swojej kategorii.
+  - Sortowanie nazwą rosnąco/malejąco ukrywa nagłówki kategorii i sortuje wszystkie produkty globalnie po nazwie, niezależnie od kategorii.
+  - Sortowanie czasem rosnąco/malejąco ukrywa nagłówki kategorii i sortuje wszystkie produkty globalnie po `createdAt` (rosnąco: od najstarszego; malejąco: od najnowszego).
+  - Przy sortowaniu globalnym produkty kupione są na dole całej listy; wybrany kierunek nazwy lub czasu dotyczy kolejno produktów niekupionych i kupionych.
 - **FR-9:** Pole „Stały produkt" jest dostępne przy tworzeniu i edycji. W formularzu tworzenia wybór pozostaje ustawiony dla kolejnych produktów dodawanych bez zamknięcia modala.
 - **FR-10:** Po wybraniu (B): produkty `recurring` mają `checked=false`, pozostałe są soft-deleted. Cofnięcie przywraca stan sprzed resetu.
 - **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal. W trybie scalania produkty o tej samej znormalizowanej nazwie są łączone wg FR-1a (bez dialogu).
@@ -105,7 +106,7 @@ interface ExportFile {
 }
 ```
 
-Domyślne kategorie: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Napoje, Chemia i higiena, Inne (kategorii „Inne" nie można usunąć; usunięcie innej przenosi jej produkty do „Inne").
+Domyślne kategorie: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Konserwy i przetwory, Napoje, Chemia i higiena, Inne (kategorii „Inne" nie można usunąć; usunięcie innej przenosi jej produkty do „Inne").
 
 ### Unikalność nazwy (FR-1a)
 
@@ -114,7 +115,7 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 
 ## 8. UX
 
-- **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; widok pogrupowany wg kategorii dla sortowania kategoriami oraz płaska lista bez nagłówków kategorii dla sortowania nazwą lub czasem dodania. Pływający przycisk FAB „+” w prawym dolnym rogu otwiera modal dodawania produktu.
+- **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania (kategorie domyślnie, nazwa rosnąco/malejąco, czas dodania rosnąco/malejąco); widok pogrupowany wg kategorii dla sortowania kategoriami oraz płaska lista bez nagłówków kategorii dla sortowania nazwą lub czasem dodania. W grupach kategorii produkty są zawsze sortowane po nazwie rosnąco. Pływający przycisk FAB „+” w prawym dolnym rogu otwiera modal dodawania produktu.
 - **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, (później) Konto i udostępnianie.
 - Mobile-first (szerokość 360–430 px), obsługa jedną ręką, min. cele dotykowe 44 px, jasny i ciemny motyw wg systemu.
 - Język interfejsu: polski.

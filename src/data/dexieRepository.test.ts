@@ -1,4 +1,5 @@
 import { waitFor } from '@testing-library/react'
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ShoppingListDatabase } from './db'
 import { DexieRepository } from './dexieRepository'
@@ -76,18 +77,18 @@ describe('DexieRepository', () => {
       onError,
     )
 
-    await waitFor(() => expect(receivedCategories.at(-1)).toHaveLength(8))
+    await waitFor(() => expect(receivedCategories.at(-1)).toHaveLength(9))
     await repository.upsertCategory({
       id: 'category-custom',
       name: 'Mrożonki',
-      order: 8,
+      order: 9,
       updatedAt: 1,
       deletedAt: null,
     })
-    await expect(repository.getCategories()).resolves.toHaveLength(9)
+    await expect(repository.getCategories()).resolves.toHaveLength(10)
     await waitFor(() => {
       expect(onError).not.toHaveBeenCalled()
-      expect(receivedCategories.at(-1)).toHaveLength(9)
+      expect(receivedCategories.at(-1)).toHaveLength(10)
     })
     expect(onError).not.toHaveBeenCalled()
 
@@ -97,8 +98,66 @@ describe('DexieRepository', () => {
   it('seeds default categories without duplicating them', async () => {
     const initialCategories = await repository.getCategories()
 
+    expect(initialCategories.map(({ name }) => name)).toContain(
+      'Konserwy i przetwory',
+    )
     await seedDefaultCategories(database)
 
     await expect(repository.getCategories()).resolves.toEqual(initialCategories)
+  })
+
+  it('adds the new default category when upgrading an existing database', async () => {
+    const legacyDatabase = new Dexie(database.name)
+    legacyDatabase.version(1).stores({
+      items:
+        'id, categoryId, checked, recurring, createdAt, updatedAt, deletedAt',
+      categories: 'id, name, order, updatedAt, deletedAt',
+    })
+    await legacyDatabase.open()
+    await legacyDatabase.table<Category, string>('categories').bulkAdd([
+      {
+        id: 'legacy-other',
+        name: 'Inne',
+        order: 0,
+        updatedAt: 1,
+        deletedAt: null,
+      },
+      {
+        id: 'legacy-custom',
+        name: 'Mrożonki',
+        order: 7,
+        updatedAt: 2,
+        deletedAt: null,
+      },
+    ])
+    legacyDatabase.close()
+
+    await repository.initialize()
+
+    const categories = await repository.getCategories()
+    expect(categories).toEqual(
+      expect.arrayContaining([
+        {
+          id: 'legacy-other',
+          name: 'Inne',
+          order: 0,
+          updatedAt: 1,
+          deletedAt: null,
+        },
+        {
+          id: 'legacy-custom',
+          name: 'Mrożonki',
+          order: 7,
+          updatedAt: 2,
+          deletedAt: null,
+        },
+        expect.objectContaining({
+          name: 'Konserwy i przetwory',
+          order: 8,
+          deletedAt: null,
+        }),
+      ]),
+    )
+    expect(categories).toHaveLength(3)
   })
 })

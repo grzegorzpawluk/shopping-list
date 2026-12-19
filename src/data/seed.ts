@@ -1,12 +1,15 @@
 import type { ShoppingListDatabase } from './db'
 import type { Category } from './types'
 
+export const NEW_DEFAULT_CATEGORY_NAME = 'Konserwy i przetwory'
+
 const defaultCategoryNames = [
   'Warzywa i owoce',
   'Pieczywo',
   'Nabiał',
   'Mięso i ryby',
   'Produkty suche',
+  NEW_DEFAULT_CATEGORY_NAME,
   'Napoje',
   'Chemia i higiena',
   'Inne',

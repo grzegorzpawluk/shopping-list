@@ -85,8 +85,10 @@ const items: Item[] = [
 describe('sortItems', () => {
   it.each([
     ['category', ['apple', 'carrot', 'yogurt', 'milk', 'milk-bought']],
-    ['name', ['apple', 'yogurt', 'milk', 'milk-bought', 'carrot']],
-    ['createdAt', ['yogurt', 'apple', 'milk', 'carrot', 'milk-bought']],
+    ['nameAsc', ['apple', 'yogurt', 'milk', 'milk-bought', 'carrot']],
+    ['nameDesc', ['milk', 'yogurt', 'apple', 'carrot', 'milk-bought']],
+    ['createdAtAsc', ['milk', 'apple', 'yogurt', 'carrot', 'milk-bought']],
+    ['createdAtDesc', ['yogurt', 'apple', 'milk', 'carrot', 'milk-bought']],
   ] as const)(
     'sorts by %s with checked items after unchecked items',
     (mode: ItemSortMode, expectedIds: readonly string[]) => {
@@ -99,13 +101,13 @@ describe('sortItems', () => {
   it('does not mutate the input array', () => {
     const input = [...items]
 
-    sortItems(input, categories, 'name')
+    sortItems(input, categories, 'nameAsc')
 
     expect(input).toEqual(items)
   })
 
-  it('sorts names alphabetically and removes category priority in name mode', () => {
-    const sorted = sortItems(items, categories, 'name')
+  it('sorts names ascending and removes category priority in name mode', () => {
+    const sorted = sortItems(items, categories, 'nameAsc')
     expect(sorted.map((item) => item.name)).toEqual([
       'Jabłko',
       'Jogurt',
@@ -115,13 +117,46 @@ describe('sortItems', () => {
     ])
   })
 
-  it('sorts newest additions first in createdAt mode', () => {
-    const sorted = sortItems(items, categories, 'createdAt')
+  it('sorts names descending and keeps checked items at the bottom', () => {
+    const sorted = sortItems(items, categories, 'nameDesc')
+    expect(sorted.map((item) => item.id)).toEqual([
+      'milk',
+      'yogurt',
+      'apple',
+      'carrot',
+      'milk-bought',
+    ])
+  })
+
+  it('sorts oldest additions first in createdAt ascending mode', () => {
+    const sorted = sortItems(items, categories, 'createdAtAsc')
+    expect(sorted.map((item) => item.id)).toEqual([
+      'milk',
+      'apple',
+      'yogurt',
+      'carrot',
+      'milk-bought',
+    ])
+  })
+
+  it('sorts newest additions first in createdAt descending mode', () => {
+    const sorted = sortItems(items, categories, 'createdAtDesc')
     expect(sorted.map((item) => item.id)).toEqual([
       'yogurt',
       'apple',
       'milk',
       'carrot',
+      'milk-bought',
+    ])
+  })
+
+  it('sorts items by name ascending within each category', () => {
+    const sorted = sortItems(items, categories, 'category')
+    expect(sorted.map((item) => item.id)).toEqual([
+      'apple',
+      'carrot',
+      'yogurt',
+      'milk',
       'milk-bought',
     ])
   })

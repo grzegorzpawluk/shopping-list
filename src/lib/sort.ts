@@ -1,6 +1,13 @@
 import type { Category, Item } from '../data/types'
 
-export type ItemSortMode = 'category' | 'name' | 'createdAt'
+export type ItemSortMode =
+  'category' | 'nameAsc' | 'nameDesc' | 'createdAtAsc' | 'createdAtDesc'
+
+function compareNames(first: Item, second: Item): number {
+  return first.name.localeCompare(second.name, 'pl', {
+    sensitivity: 'base',
+  })
+}
 
 export function sortItems(
   items: readonly Item[],
@@ -12,27 +19,18 @@ export function sortItems(
   )
 
   return [...items].sort((first, second) => {
-    if (mode === 'name') {
+    if (mode !== 'category') {
       if (first.checked !== second.checked) {
         return first.checked ? 1 : -1
       }
-      const nameDifference = first.name.localeCompare(second.name, 'pl', {
-        sensitivity: 'base',
-      })
-      if (nameDifference !== 0) {
-        return nameDifference
-      }
-      return first.id.localeCompare(second.id)
-    }
 
-    if (mode === 'createdAt') {
-      if (first.checked !== second.checked) {
-        return first.checked ? 1 : -1
-      }
-      const createdAtDifference = second.createdAt - first.createdAt
-      if (createdAtDifference !== 0) {
-        return createdAtDifference
-      }
+      const direction = mode === 'nameDesc' || mode === 'createdAtDesc' ? -1 : 1
+      const comparison =
+        mode === 'nameAsc' || mode === 'nameDesc'
+          ? compareNames(first, second)
+          : first.createdAt - second.createdAt
+
+      if (comparison !== 0) return comparison * direction
       return first.id.localeCompare(second.id)
     }
 
@@ -70,6 +68,9 @@ export function sortItems(
       return first.checked ? 1 : -1
     }
 
-    return 0
+    const nameDifference = compareNames(first, second)
+    return nameDifference === 0
+      ? first.id.localeCompare(second.id)
+      : nameDifference
   })
 }

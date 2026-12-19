@@ -132,8 +132,8 @@ describe('ItemList', () => {
         .getAllByRole('checkbox')
         .map((checkbox) => checkbox.getAttribute('aria-label')),
     ).toEqual([
-      strings.markAsBought('Zmywak'),
       strings.markAsBought('Jajka'),
+      strings.markAsBought('Zmywak'),
       strings.markAsToBuy('Mleko'),
     ])
 
@@ -194,7 +194,7 @@ describe('ItemList', () => {
 
   it.each([
     [
-      'name',
+      'nameAsc',
       [
         strings.markAsBought('Jabłko'),
         strings.markAsBought('Mąka'),
@@ -203,7 +203,25 @@ describe('ItemList', () => {
       ],
     ],
     [
-      'createdAt',
+      'nameDesc',
+      [
+        strings.markAsBought('Zmywak'),
+        strings.markAsBought('Mąka'),
+        strings.markAsBought('Jabłko'),
+        strings.markAsToBuy('A Mleko'),
+      ],
+    ],
+    [
+      'createdAtAsc',
+      [
+        strings.markAsBought('Jabłko'),
+        strings.markAsBought('Mąka'),
+        strings.markAsBought('Zmywak'),
+        strings.markAsToBuy('A Mleko'),
+      ],
+    ],
+    [
+      'createdAtDesc',
       [
         strings.markAsBought('Zmywak'),
         strings.markAsBought('Mąka'),
@@ -269,9 +287,40 @@ describe('ItemList', () => {
           .getAllByRole('checkbox')
           .map((checkbox) => checkbox.getAttribute('aria-label')),
       ).toEqual(expectedLabels)
-      expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('heading', { level: 3 }),
+      ).not.toBeInTheDocument()
     },
   )
+
+  it('sorts products by name ascending within category sections by default', async () => {
+    const categories = await repository.getCategories()
+    const dairy = categories.find((category) => category.name === 'Nabiał')
+    if (!dairy) throw new Error('Expected seeded dairy category.')
+
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-z',
+      name: 'Zmywak',
+      categoryId: dairy.id,
+    })
+    await repository.upsertItem({
+      ...baseItem,
+      id: 'item-a',
+      name: 'Jogurt',
+      categoryId: dairy.id,
+    })
+
+    render(<ItemList repository={repository} />)
+    const list = await screen.findByRole('list', {
+      name: `Nabiał — ${strings.itemsList}`,
+    })
+    expect(
+      within(list)
+        .getAllByRole('checkbox')
+        .map((checkbox) => checkbox.getAttribute('aria-label')),
+    ).toEqual([strings.markAsBought('Jogurt'), strings.markAsBought('Zmywak')])
+  })
 
   it('toggles a product and restores its checked state after remount', async () => {
     const user = userEvent.setup()

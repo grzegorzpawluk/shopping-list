@@ -50,6 +50,7 @@ interface ListRepository {
 ```
 
 Hooki (`useItems`, `useCategories`, `useActions`) opakowują repozytorium; komponenty znają tylko hooki.
+Domyślny zestaw kategorii jest seedowany przy tworzeniu bazy. Dodanie nowej kategorii domyślnej wymaga migracji wersji Dexie, która dopisuje brakującą kategorię do istniejącej bazy bez zmiany kolejności jej dotychczasowych kategorii.
 
 ## 4. Fazy
 
@@ -82,7 +83,7 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 
 ## 5. Strategia testów
 
-- **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw, wykrywanie duplikatów, sumowanie i przeliczanie jednostek. Testy sortowania obejmują globalny porządek po nazwie/czasie niezależnie od kategorii i pozycję kupionych produktów na końcu.
+- **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw, wykrywanie duplikatów, sumowanie i przeliczanie jednostek. Testy sortowania obejmują kategorię z nazwami rosnąco, cztery kierunki globalnego sortowania po nazwie/czasie niezależnie od kategorii i pozycję kupionych produktów na końcu.
 - **Komponentowe (RTL):** dodanie produktu, odznaczenie, dialog resetu z cofnięciem.
 - **Ręczne na telefonie:** checklista z `tasks.md` (offline, instalacja, klawiatura mobilna).
 - **Faza sync:** Firebase Emulator Suite dla reguł i repozytorium.
@@ -98,7 +99,7 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - Formularz tworzenia zachowuje stan `recurring` dla kolejnych produktów dodawanych bez zamknięcia modala.
 - Opcja `recurring` pozostaje w sekcji „Szczegóły produktu” i jest dostępna po jej rozwinięciu; sekcja ma ograniczoną wysokość i przewijanie na małym ekranie.
 - `Dialog` dodawania może używać pozycjonowania `top`; na telefonie panel jest przy górnej krawędzi, na większych ekranach pozostaje wyśrodkowany.
-- Sortowanie realizuje czysta funkcja `sortItems`: tryb kategorii zachowuje grupowanie wg kolejności kategorii, a tryby nazwy i czasu sortują jedną globalną listę produktów niezależnie od kategorii. Dla sortowania nazwy/czasu UI ukrywa nagłówki kategorii. Czas dodania sortuje od najnowszego (`createdAt` malejąco); produkty kupione pozostają na końcu listy globalnej lub swojej grupy w trybie kategorii.
+- Sortowanie realizuje czysta funkcja `sortItems`: domyślny tryb kategorii zachowuje kolejność kategorii i sortuje produkty wewnątrz każdej z nich po nazwie rosnąco. Tryby nazwy i czasu sortują jedną globalną listę produktów niezależnie od kategorii, rosnąco lub malejąco. Dla sortowania nazwy/czasu UI ukrywa nagłówki kategorii. Produkty kupione pozostają na końcu listy globalnej lub swojej grupy w trybie kategorii; wybrany kierunek obowiązuje osobno wśród kupionych i niekupionych.
 - Widok listy musi dobierać prezentację do trybu sortowania: kategorie grupują tylko produkty w trybie kategorii, natomiast dla nazwy i czasu renderowane są pojedyncze, płaskie listy bez sekcji kategorii. Filtry i wyszukiwanie stosują się przed wyświetleniem wyników w każdym z widoków.
 - Wspólne komponenty `Button`, `Dialog`, `Sheet`, `ModalSurface` i `Toast` stanowią podstawę spójnych kształtów, focusów i stanów.
 - Arkusze i dialogi mają ograniczoną wysokość viewportu, obsługiwać przewijanie pionowe i safe area.

@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import { seedDefaultCategories } from './seed'
+import { NEW_DEFAULT_CATEGORY_NAME, seedDefaultCategories } from './seed'
 import type { Category, Item } from './types'
 
 export const DATABASE_NAME = 'shopping-list'
@@ -17,6 +17,41 @@ export class ShoppingListDatabase extends Dexie {
       categories: 'id, name, order, updatedAt, deletedAt',
     })
     this.on('populate', () => seedDefaultCategories(this))
+
+    this.version(2)
+      .stores({
+        items:
+          'id, categoryId, checked, recurring, createdAt, updatedAt, deletedAt',
+        categories: 'id, name, order, updatedAt, deletedAt',
+      })
+      .upgrade(async (transaction) => {
+        const categoriesTable = transaction.table<Category, string>(
+          'categories',
+        )
+        const categories = await categoriesTable.toArray()
+        if (
+          categories.some(
+            (category) =>
+              category.name === NEW_DEFAULT_CATEGORY_NAME &&
+              category.deletedAt === null,
+          )
+        ) {
+          return
+        }
+
+        const order =
+          categories.reduce(
+            (maxOrder, category) => Math.max(maxOrder, category.order),
+            -1,
+          ) + 1
+        await categoriesTable.add({
+          id: crypto.randomUUID(),
+          name: NEW_DEFAULT_CATEGORY_NAME,
+          order,
+          updatedAt: Date.now(),
+          deletedAt: null,
+        })
+      })
   }
 }
 

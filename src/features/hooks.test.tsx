@@ -41,7 +41,7 @@ describe('repository hooks', () => {
     await waitFor(() => {
       expect(result.current.categories.isLoading).toBe(false)
       expect(result.current.categories.hasError).toBe(false)
-      expect(result.current.categories.data).toHaveLength(8)
+      expect(result.current.categories.data).toHaveLength(9)
     })
     await waitFor(() => expect(result.current.items.data).toEqual([]))
 
@@ -49,12 +49,12 @@ describe('repository hooks', () => {
       await result.current.actions.upsertCategory({
         id: 'category-custom',
         name: 'Mrożonki',
-        order: 8,
+        order: 9,
         updatedAt: 1,
         deletedAt: null,
       })
     })
-    await waitFor(() => expect(result.current.categories.data).toHaveLength(9))
+    await waitFor(() => expect(result.current.categories.data).toHaveLength(10))
 
     await act(async () => {
       await result.current.actions.upsertItem(item)
