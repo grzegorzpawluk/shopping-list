@@ -88,7 +88,7 @@ describe('sortItems', () => {
     ['name', ['apple', 'yogurt', 'milk', 'milk-bought', 'carrot']],
     ['createdAt', ['yogurt', 'apple', 'milk', 'carrot', 'milk-bought']],
   ] as const)(
-    'sorts by %s with checked items last within each category',
+    'sorts by %s with checked items after unchecked items',
     (mode: ItemSortMode, expectedIds: readonly string[]) => {
       expect(sortItems(items, categories, mode).map((item) => item.id)).toEqual(
         expectedIds,

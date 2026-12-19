@@ -192,60 +192,86 @@ describe('ItemList', () => {
     ).toBeChecked()
   })
 
-  it('sorts products alphabetically while leaving purchased products last', async () => {
-    const user = userEvent.setup()
-    const categories = await repository.getCategories()
-    const dairy = categories.find((category) => category.name === 'Nabiał')
-    if (!dairy) {
-      throw new Error('The default "Nabiał" category was not seeded.')
-    }
-    await repository.upsertItem({
-      ...baseItem,
-      id: 'item-z',
-      name: 'Zmywak',
-      categoryId: dairy.id,
-    })
-    await repository.upsertItem({
-      ...baseItem,
-      id: 'item-a',
-      name: 'Jajka',
-      categoryId: dairy.id,
-      createdAt: 2,
-    })
-    await repository.upsertItem({
-      ...baseItem,
-      id: 'item-bought',
-      name: 'Mleko',
-      categoryId: dairy.id,
-      checked: true,
-    })
-
-    render(<ItemList repository={repository} />)
-    await screen.findByRole('checkbox', {
-      name: strings.markAsBought('Zmywak'),
-    })
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: strings.sortBy }),
+  it.each([
+    [
       'name',
-    )
+      [
+        strings.markAsBought('Jabłko'),
+        strings.markAsBought('Mąka'),
+        strings.markAsBought('Zmywak'),
+        strings.markAsToBuy('A Mleko'),
+      ],
+    ],
+    [
+      'createdAt',
+      [
+        strings.markAsBought('Zmywak'),
+        strings.markAsBought('Mąka'),
+        strings.markAsBought('Jabłko'),
+        strings.markAsToBuy('A Mleko'),
+      ],
+    ],
+  ] as const)(
+    'shows one global list sorted by %s without category headings',
+    async (sortMode, expectedLabels) => {
+      const user = userEvent.setup()
+      const categories = await repository.getCategories()
+      const dairy = categories.find((category) => category.name === 'Nabiał')
+      const produce = categories.find(
+        (category) => category.name === 'Warzywa i owoce',
+      )
+      if (!dairy || !produce) {
+        throw new Error('Expected seeded categories.')
+      }
 
-    const dairyList = screen.getByRole('list', {
-      name: `Nabiał — ${strings.itemsList}`,
-    })
-    expect(
-      within(dairyList)
-        .getAllByRole('listitem')
-        .map((row) =>
-          row
-            .querySelector('input[type="checkbox"]')
-            ?.getAttribute('aria-label'),
-        ),
-    ).toEqual([
-      strings.markAsBought('Jajka'),
-      strings.markAsBought('Zmywak'),
-      strings.markAsToBuy('Mleko'),
-    ])
-  })
+      await repository.upsertItem({
+        ...baseItem,
+        id: 'item-z',
+        name: 'Zmywak',
+        categoryId: dairy.id,
+        createdAt: 30,
+      })
+      await repository.upsertItem({
+        ...baseItem,
+        id: 'item-a',
+        name: 'Jabłko',
+        categoryId: produce.id,
+        createdAt: 10,
+      })
+      await repository.upsertItem({
+        ...baseItem,
+        id: 'item-bought',
+        name: 'A Mleko',
+        categoryId: dairy.id,
+        checked: true,
+        createdAt: 40,
+      })
+      await repository.upsertItem({
+        ...baseItem,
+        id: 'item-flour',
+        name: 'Mąka',
+        categoryId: produce.id,
+        createdAt: 20,
+      })
+
+      render(<ItemList repository={repository} />)
+      await screen.findByRole('checkbox', {
+        name: strings.markAsBought('Zmywak'),
+      })
+      await user.selectOptions(
+        screen.getByRole('combobox', { name: strings.sortBy }),
+        sortMode,
+      )
+
+      const globalList = screen.getByRole('list', { name: strings.itemsList })
+      expect(
+        within(globalList)
+          .getAllByRole('checkbox')
+          .map((checkbox) => checkbox.getAttribute('aria-label')),
+      ).toEqual(expectedLabels)
+      expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+    },
+  )
 
   it('toggles a product and restores its checked state after remount', async () => {
     const user = userEvent.setup()

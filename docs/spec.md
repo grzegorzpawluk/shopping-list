@@ -37,7 +37,7 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 | FR-4  | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone                                                                                                                                            | M   |
 | FR-5  | Kategorie: domyślny zestaw + dodawanie, zmiana nazwy, usuwanie, zmiana kolejności                                                                                                                                               | M   |
 | FR-6  | Widok pogrupowany wg kategorii (zwijane sekcje, licznik „kupione/wszystkie")                                                                                                                                                    | M   |
-| FR-7  | Sortowanie: wg kategorii (domyślnie), alfabetycznie, wg czasu dodania; kupione zawsze na dole                                                                                                                                   | M   |
+| FR-7  | Sortowanie: wg kategorii (domyślnie), alfabetycznie lub wg czasu dodania. Sortowanie kategoriami grupuje produkty według kategorii; sortowanie nazwą lub czasem ukrywa kategorie i porządkuje wszystkie produkty globalnie. Kupione zawsze na dole listy lub swojej grupy | M |
 | FR-8  | Filtr: wszystkie / do kupienia / kupione; wyszukiwanie po nazwie                                                                                                                                                                | M   |
 | FR-9  | Pole `recurring` („stały produkt") ustawiane w edycji                                                                                                                                                                           | M   |
 | FR-10 | „Nowy miesiąc": dialog z wyborem (A) odznacz wszystko, (B) odznacz stałe i usuń jednorazowe. Wymaga potwierdzenia + cofnięcie przez ~10 s                                                                                       | M   |
@@ -60,7 +60,11 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
   - Produkt usunięty (soft delete) nie jest duplikatem.
   - Zmiana nazwy w edycji na istniejącą → ten sam dialog; po scaleniu edytowany produkt jest soft-deleted, a ilości sumują się.
 - **FR-4:** Zmiana stanu widoczna < 100 ms, trwała po odświeżeniu strony.
-- **FR-7:** Produkty kupione zawsze są pod niekupionymi w obrębie swojej grupy.
+- **FR-7:**
+  - Sortowanie wg kategorii pokazuje sekcje kategorii; produkty kupione są na dole swojej kategorii.
+  - Sortowanie alfabetyczne ukrywa nagłówki kategorii i sortuje wszystkie produkty z całej listy razem po nazwie, niezależnie od kategorii.
+  - Sortowanie wg czasu dodania ukrywa nagłówki kategorii i sortuje wszystkie produkty z całej listy razem po `createdAt`, od najnowszego.
+  - Przy sortowaniu globalnym produkty kupione są na dole całej listy; sortowanie nazwy lub czasu dotyczy kolejno produktów niekupionych i kupionych.
 - **FR-9:** Pole „Stały produkt" jest dostępne przy tworzeniu i edycji. W formularzu tworzenia wybór pozostaje ustawiony dla kolejnych produktów dodawanych bez zamknięcia modala.
 - **FR-10:** Po wybraniu (B): produkty `recurring` mają `checked=false`, pozostałe są soft-deleted. Cofnięcie przywraca stan sprzed resetu.
 - **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal. W trybie scalania produkty o tej samej znormalizowanej nazwie są łączone wg FR-1a (bez dialogu).
@@ -110,7 +114,7 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 
 ## 8. UX
 
-- **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; lista pogrupowana. Pływający przycisk FAB „+” w prawym dolnym rogu otwiera modal dodawania produktu.
+- **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; widok pogrupowany wg kategorii dla sortowania kategoriami oraz płaska lista bez nagłówków kategorii dla sortowania nazwą lub czasem dodania. Pływający przycisk FAB „+” w prawym dolnym rogu otwiera modal dodawania produktu.
 - **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, (później) Konto i udostępnianie.
 - Mobile-first (szerokość 360–430 px), obsługa jedną ręką, min. cele dotykowe 44 px, jasny i ciemny motyw wg systemu.
 - Język interfejsu: polski.

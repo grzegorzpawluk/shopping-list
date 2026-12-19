@@ -41,6 +41,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-14a** FAB i modal dodawania: zastąpić stały panel przyciskiem „+”, wykorzystać `Dialog/ModalSurface`, zamykanie wyłącznie przez X, pozostawienie modala po zapisie i możliwość dodawania kolejnych produktów. Testy: FAB, otwarcie, backdrop/Escape, X, reset pola nazwy i brak podwójnego zapisu.
 - [x] **T-14b** Stały produkt i sortowanie: dodaj checkbox „Stały produkt” do formularza tworzenia z zachowaniem wyboru dla kolejnych produktów; napraw działanie sortowania według nazwy, kategorii i czasu dodania oraz dodaj testy. FR-7, FR-9.
 - [x] **T-14c** Pozycja i szczegóły formularza tworzenia: umieść modal tworzenia u góry ekranu na telefonie; zachowaj checkbox „Stały produkt” w rozwiniętej sekcji szczegółów i zapewnij przewijanie wraz z klawiaturą. FR-9.
+- [x] **T-14d** Globalne sortowanie produktów: sortowanie nazwą i czasem dodania ukrywa nagłówki kategorii oraz porządkuje produkty z całej listy globalnie, niezależnie od kategorii; kupione pozostają na końcu globalnej listy. Sortowanie kategoriami nadal pokazuje grupy i umieszcza kupione na końcu ich grup. Dodaj/uzupełnij testy logiki i widoku dla produktów z różnych kategorii. FR-6, FR-7.
 - [ ] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
 
 ## Faza 2 — PWA i wdrożenie

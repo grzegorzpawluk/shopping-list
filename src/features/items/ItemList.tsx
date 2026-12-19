@@ -293,9 +293,9 @@ export function ItemList({ repository }: ItemListProps) {
       (filter === 'bought' && item.checked)
     return matchesFilter && normalizeName(item.name).includes(normalizedSearch)
   })
-  const groups = groupItemsByCategory(
-    sortItems(visibleItems, categories, sortMode),
-  )
+  const sortedItems = sortItems(visibleItems, categories, sortMode)
+  const groups =
+    sortMode === 'category' ? groupItemsByCategory(sortedItems) : []
   const categoriesById = new Map(
     categories.map((category) => [category.id, category]),
   )
@@ -437,10 +437,28 @@ export function ItemList({ repository }: ItemListProps) {
             </label>
           </div>
 
-          {groups.length === 0 ? (
+          {sortedItems.length === 0 ? (
             <p className="text-slate-600 dark:text-slate-300" role="status">
               {strings.noMatchingItems}
             </p>
+          ) : sortMode !== 'category' ? (
+            <ul
+              aria-label={strings.itemsList}
+              className="space-y-2"
+            >
+              {sortedItems.map((item) => (
+                <ItemRow
+                  item={item}
+                  key={`${item.id}:${item.checked}`}
+                  onDelete={(selectedItem) =>
+                    void handleDelete(selectedItem)
+                  }
+                  onEdit={setEditingItem}
+                  onToggle={handleToggle}
+                  onQuantityChange={handleQuantityChange}
+                />
+              ))}
+            </ul>
           ) : (
             <div aria-label={strings.itemsList} className="space-y-4">
               {groups.map((group) => {
