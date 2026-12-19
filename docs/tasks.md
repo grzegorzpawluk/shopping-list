@@ -49,7 +49,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 ## Faza 2 — PWA i wdrożenie
 
 - [x] **T-16** `vite-plugin-pwa`: manifest, ikony (192/512 + maskable), service worker, prompt aktualizacji. FR-13.
-- [ ] **T-17** Deploy na Cloudflare Pages (lub Netlify) z GitHuba.
+- [x] **T-17** Deploy na Cloudflare Pages (lub Netlify) z GitHuba.
 - [ ] **T-18** Test na telefonie: instalacja na ekranie głównym, tryb samolotowy, Lighthouse PWA. **Checklista ręczna:** dodaj/odznacz/reset offline; po odświeżeniu dane są; eksport działa.
 - [ ] **T-19** ✋ Tydzień realnego użytkowania → spisz uwagi do ewentualnej Fazy 3.
 
