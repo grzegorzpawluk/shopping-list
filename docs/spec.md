@@ -69,7 +69,7 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 - **FR-9:** Pole „Stały produkt" jest dostępne przy tworzeniu i edycji. W formularzu tworzenia wybór pozostaje ustawiony dla kolejnych produktów dodawanych bez zamknięcia modala.
 - **FR-10:** Po wybraniu (B): produkty `recurring` mają `checked=false`, pozostałe są soft-deleted. Cofnięcie przywraca stan sprzed resetu.
 - **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal. W trybie scalania produkty o tej samej znormalizowanej nazwie są łączone wg FR-1a (bez dialogu).
-- **FR-13:** Po pierwszym załadowaniu aplikacja uruchamia się w trybie samolotowym; Lighthouse PWA bez błędów krytycznych.
+- **FR-13:** Aplikację można zainstalować jako PWA na podstawie manifestu z ikonami 192×192, 512×512 i maskable. Po pierwszym załadowaniu aplikacja uruchamia się offline; aktualizacja service workera jest proponowana użytkownikowi. Lighthouse PWA bez błędów krytycznych.
 - **FR-16:** Zmiana na urządzeniu A pojawia się na B w ≤ 3 s online; zmiany offline synchronizują się po odzyskaniu sieci.
 
 ## 7. Model danych

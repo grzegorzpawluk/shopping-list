@@ -65,7 +65,7 @@ Szkielet, model, lista, kategorie, sortowanie/filtry, reset miesiąca, eksport/i
 
 ### Faza 2 — PWA i wdrożenie (kilka godzin)
 
-Manifest, service worker, ikony, deploy na Cloudflare Pages, instalacja na telefonie, test offline.
+`vite-plugin-pwa` generuje manifest i service worker precache'ujący zasoby aplikacji; manifest zawiera ikony 192×192, 512×512 i maskable. Rejestracja service workera używa trybu prompt, a dostępna aktualizacja jest potwierdzana przez użytkownika. Konfiguracja respektuje bazową ścieżkę `/shopping-list/`. Deploy na Cloudflare Pages, instalacja na telefonie i test offline.
 **Wynik:** używasz aplikacji w sklepie. **Tu warto zacząć realnie korzystać** i zebrać uwagi przed synchronizacją.
 
 ### Faza 3 — Dopieszczenie (opcjonalnie)

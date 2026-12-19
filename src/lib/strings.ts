@@ -90,6 +90,12 @@ export const strings = {
   mergeProducts: 'Scal produkty',
   noMatchingItems: 'Brak produktów pasujących do wyszukiwania i filtra.',
   otherCategory: 'Inne',
+  pwaRegistrationFailed:
+    'Nie udało się uruchomić obsługi offline. Odśwież stronę, aby spróbować ponownie.',
+  pwaUpdateAvailable: 'Dostępna jest nowa wersja aplikacji.',
+  pwaUpdateFailed: 'Nie udało się zaktualizować aplikacji. Spróbuj ponownie.',
+  pwaUpdateLater: 'Później',
+  pwaUpdateNow: 'Aktualizuj',
   quantity: 'Ilość',
   quantityControls: (name: string) => `Ilość produktu ${name}`,
   quantityInvalid: 'Ilość musi być większa od zera.',
