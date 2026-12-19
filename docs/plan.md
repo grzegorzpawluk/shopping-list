@@ -92,7 +92,9 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - Tailwind CSS pozostaje źródłem klas layoutu i stanu; wspólne wartości kontrolki, promienia i odstępów są zdefiniowane jako tokeny CSS w `src/index.css`.
 - Widok bazuje na mobile-first: 320 px jest najmniejszą obsługiwaną szerokością, a kontrolki zachowują min. 44 px wysokości.
 - Lista używa elastycznych i responsywnych układów, bez stałych szerokości wymuszających overflow. Nazwa produktu zajmuje główną kolumnę, a ilość oraz akcje przenoszą się na drugi poziom na małym ekranie.
-- Dolny formularz dodawania pozostaje kompaktowy; rozwijane pola są opcjonalne i mają być używane jako uzupełnienie, a nie stały panel.
+- Formularz dodawania jest prezentowany wyłącznie w `Dialog` opartym na wspólnym `ModalSurface`. FAB w `App`/`AddItemBar` otwiera formularz i pozostaje stały nad przewijaną listą.
+- Modal dodawania używa opcji `closeOnBackdrop=false` i `closeOnEscape=false`; przycisk X pozostaje jedynym zamykaczem. Pozostałe modale zachowują domyślne zamykanie zgodnie z ich zachowaniem.
+- Po zapisie formularz usuwa tylko nazwę, zachowuje ilość, jednostkę i kategorię oraz ponownie skupia pole nazwy. Zapis jest blokowany podczas oczekującego `upsert/bulkApply`.
 - Wspólne komponenty `Button`, `Dialog`, `Sheet`, `ModalSurface` i `Toast` stanowią podstawę spójnych kształtów, focusów i stanów.
 - Arkusze i dialogi mają ograniczoną wysokość viewportu, obsługiwać przewijanie pionowe i safe area.
 - Preferencje jasnego/ciemnego motywu są zachowane bez wprowadzania osobnych wariantów layoutu.

@@ -6,6 +6,8 @@ interface DialogProps {
   title: string
   onClose: () => void
   children: ReactNode
+  closeOnBackdrop?: boolean
+  closeOnEscape?: boolean
 }
 
 export function Dialog(props: DialogProps) {

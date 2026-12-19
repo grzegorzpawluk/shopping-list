@@ -5,6 +5,7 @@ export const strings = {
   addingItem: 'Dodawanie…',
   addItemOptions: 'Szczegóły produktu',
   addItemForm: 'Dodawanie produktu',
+  addItemTitle: 'Dodaj produkt',
   addItemPlaceholder: 'Dodaj produkt…',
   addToExisting: 'Dodaj do istniejącego',
   addSeparately: 'Dodaj osobno',

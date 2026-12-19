@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../components/Button'
+import { Dialog } from '../../components/Dialog'
 import { Toast } from '../../components/Toast'
 import type { ListRepository } from '../../data/repository'
 import type { Item, Unit } from '../../data/types'
@@ -68,12 +69,14 @@ export function AddItemBar({ repository }: AddItemBarProps) {
   const [unit, setUnit] = useState<Unit>('szt')
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [pendingDuplicate, setPendingDuplicate] =
     useState<PendingDuplicate | null>(null)
   const [mergeUndo, setMergeUndo] = useState<MergeUndo | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const savingRef = useRef(false)
   const mergeUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const categoryOptions = [...(categories.data ?? [])].sort(
     (first, second) => first.order - second.order,
@@ -108,9 +111,6 @@ export function AddItemBar({ repository }: AddItemBarProps) {
 
   function resetForm() {
     setName('')
-    setQuantity('1')
-    setUnit('szt')
-    setSelectedCategoryId('')
     setError(null)
     nameInputRef.current?.focus()
   }
@@ -128,6 +128,11 @@ export function AddItemBar({ repository }: AddItemBarProps) {
   }
 
   async function saveNewItem(item: Item) {
+    if (savingRef.current) {
+      return
+    }
+
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     try {
@@ -138,12 +143,16 @@ export function AddItemBar({ repository }: AddItemBarProps) {
         saveError instanceof Error ? saveError.message : strings.itemSaveFailed,
       )
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (savingRef.current) {
+      return
+    }
 
     const trimmedName = name.trim()
     if (!trimmedName) {
@@ -184,6 +193,9 @@ export function AddItemBar({ repository }: AddItemBarProps) {
     if (!pendingDuplicate) {
       return
     }
+    if (savingRef.current) {
+      return
+    }
 
     const result = mergeQty(
       pendingDuplicate.existing,
@@ -193,6 +205,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
       return
     }
 
+    savingRef.current = true
     setIsSaving(true)
     setError(null)
     try {
@@ -209,6 +222,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
           : strings.itemMergeFailed,
       )
     } finally {
+      savingRef.current = false
       setIsSaving(false)
     }
   }
@@ -255,160 +269,173 @@ export function AddItemBar({ repository }: AddItemBarProps) {
     : null
 
   return (
-    <form
-      aria-label={strings.addItemForm}
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
-      onSubmit={handleSubmit}
-    >
-      <div className="mx-auto max-w-xl">
-        {mergeUndo && (
-          <div className="mb-2">
-            <Toast
-              message={strings.itemMerged(mergeUndo.name)}
-              onUndo={() => void handleUndoMerge()}
-            />
-          </div>
-        )}
-        <label className="sr-only" htmlFor="add-item-name">
-          {strings.itemName}
-        </label>
-        <div className="flex min-w-0 gap-2">
-          <input
-            aria-describedby={
-              error || categories.hasError || items.hasError
-                ? errorId
-                : undefined
-            }
-            aria-invalid={error === strings.itemNameRequired}
-            aria-required="true"
-            autoComplete="off"
-            className="min-h-[var(--ui-control-size)] min-w-0 flex-1 rounded-[var(--ui-control-radius)] border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-            id="add-item-name"
-            onChange={(event) => {
-              setName(event.currentTarget.value)
-              setError(null)
-            }}
-            placeholder={strings.addItemPlaceholder}
-            ref={nameInputRef}
-            value={name}
-          />
-          <Button className="shrink-0" disabled={!canSubmit} type="submit">
-            {isSaving ? strings.addingItem : strings.addItem}
-          </Button>
-        </div>
-
-        <Button
-          aria-controls="add-item-details"
-          aria-expanded={detailsOpen}
-          className="mt-1 min-h-11 px-2 py-1 text-sm"
-          onClick={() => setDetailsOpen((isOpen) => !isOpen)}
-          type="button"
-          variant="secondary"
-        >
-          {strings.addItemOptions}
-        </Button>
-
-        <div
-          className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3"
-          hidden={!detailsOpen}
-          id="add-item-details"
-        >
-          <label className="text-sm font-medium" htmlFor="add-item-quantity">
-            {strings.quantity}
+    <>
+      <button
+        aria-label={strings.addItemTitle}
+        className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex size-14 items-center justify-center rounded-full bg-blue-700 text-3xl leading-none text-white shadow-lg transition-colors hover:bg-blue-800 active:bg-blue-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500"
+        onClick={() => setOpen(true)}
+        type="button"
+      >
+        +
+      </button>
+      <Dialog
+        closeOnBackdrop={false}
+        closeOnEscape={false}
+        onClose={() => setOpen(false)}
+        open={open}
+        title={strings.addItemTitle}
+      >
+        <form aria-label={strings.addItemForm} onSubmit={handleSubmit}>
+          {mergeUndo && (
+            <div className="mb-2">
+              <Toast
+                message={strings.itemMerged(mergeUndo.name)}
+                onUndo={() => void handleUndoMerge()}
+              />
+            </div>
+          )}
+          <label className="sr-only" htmlFor="add-item-name">
+            {strings.itemName}
+          </label>
+          <div className="flex min-w-0 gap-2">
             <input
               aria-describedby={
-                error === strings.quantityInvalid ? errorId : undefined
+                error || categories.hasError || items.hasError
+                  ? errorId
+                  : undefined
               }
-              aria-invalid={error === strings.quantityInvalid}
-              className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-              id="add-item-quantity"
-              inputMode="decimal"
+              aria-invalid={error === strings.itemNameRequired}
+              aria-required="true"
+              autoComplete="off"
+              data-autofocus="true"
+              className="min-h-[var(--ui-control-size)] min-w-0 flex-1 rounded-[var(--ui-control-radius)] border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+              id="add-item-name"
               onChange={(event) => {
-                setQuantity(event.currentTarget.value)
+                setName(event.currentTarget.value)
                 setError(null)
               }}
-              step="any"
-              type="number"
-              value={quantity}
+              placeholder={strings.addItemPlaceholder}
+              ref={nameInputRef}
+              value={name}
             />
-          </label>
+            <Button className="shrink-0" disabled={!canSubmit} type="submit">
+              {isSaving ? strings.addingItem : strings.addItem}
+            </Button>
+          </div>
 
-          <label className="text-sm font-medium" htmlFor="add-item-unit">
-            {strings.unit}
-            <select
-              className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-              id="add-item-unit"
-              onChange={(event) => {
-                const selectedUnit = unitOptions.find(
-                  (option) => option.value === event.currentTarget.value,
-                )
-                if (selectedUnit) {
-                  setUnit(selectedUnit.value)
-                  setError(null)
+          <Button
+            aria-controls="add-item-details"
+            aria-expanded={detailsOpen}
+            className="mt-1 min-h-11 px-2 py-1 text-sm"
+            onClick={() => setDetailsOpen((isOpen) => !isOpen)}
+            type="button"
+            variant="secondary"
+          >
+            {strings.addItemOptions}
+          </Button>
+
+          <div
+            className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3"
+            hidden={!detailsOpen}
+            id="add-item-details"
+          >
+            <label className="text-sm font-medium" htmlFor="add-item-quantity">
+              {strings.quantity}
+              <input
+                aria-describedby={
+                  error === strings.quantityInvalid ? errorId : undefined
                 }
-              }}
-              value={unit}
-            >
-              {unitOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+                aria-invalid={error === strings.quantityInvalid}
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+                id="add-item-quantity"
+                inputMode="decimal"
+                onChange={(event) => {
+                  setQuantity(event.currentTarget.value)
+                  setError(null)
+                }}
+                step="any"
+                type="number"
+                value={quantity}
+              />
+            </label>
 
-          <label
-            className="col-span-2 text-sm font-medium sm:col-span-1"
-            htmlFor="add-item-category"
-          >
-            {strings.category}
-            <select
-              className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-              disabled={categories.isLoading || categories.hasError}
-              id="add-item-category"
-              onChange={(event) => {
-                setSelectedCategoryId(event.currentTarget.value)
-                setError(null)
-              }}
-              value={selectedCategory?.id ?? ''}
-            >
-              {categoryOptions.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+            <label className="text-sm font-medium" htmlFor="add-item-unit">
+              {strings.unit}
+              <select
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+                id="add-item-unit"
+                onChange={(event) => {
+                  const selectedUnit = unitOptions.find(
+                    (option) => option.value === event.currentTarget.value,
+                  )
+                  if (selectedUnit) {
+                    setUnit(selectedUnit.value)
+                    setError(null)
+                  }
+                }}
+                value={unit}
+              >
+                {unitOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        {(error || categoriesUnavailable || itemsUnavailable) && (
-          <p
-            className="mt-2 text-sm text-red-700 dark:text-red-300"
-            id={errorId}
-            role="alert"
-          >
-            {categoriesUnavailable
-              ? strings.categoriesUnavailable
-              : itemsUnavailable
-                ? strings.itemsUnavailable
-                : error}
-          </p>
-        )}
-        {pendingDuplicate && mergeResult && (
-          <DuplicateDialog
-            error={error}
-            existing={pendingDuplicate.existing}
-            incoming={pendingDuplicate.incoming}
-            isSaving={isSaving}
-            mergeLabel={strings.addToExisting}
-            mergeResult={mergeResult}
-            onCancel={() => setPendingDuplicate(null)}
-            onMerge={() => void handleMergeDuplicate()}
-            onSeparate={() => void handleAddSeparately()}
-            separateLabel={strings.addSeparately}
-          />
-        )}
-      </div>
-    </form>
+            <label
+              className="col-span-2 text-sm font-medium sm:col-span-1"
+              htmlFor="add-item-category"
+            >
+              {strings.category}
+              <select
+                className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+                disabled={categories.isLoading || categories.hasError}
+                id="add-item-category"
+                onChange={(event) => {
+                  setSelectedCategoryId(event.currentTarget.value)
+                  setError(null)
+                }}
+                value={selectedCategory?.id ?? ''}
+              >
+                {categoryOptions.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {(error || categoriesUnavailable || itemsUnavailable) && (
+            <p
+              className="mt-2 text-sm text-red-700 dark:text-red-300"
+              id={errorId}
+              role="alert"
+            >
+              {categoriesUnavailable
+                ? strings.categoriesUnavailable
+                : itemsUnavailable
+                  ? strings.itemsUnavailable
+                  : error}
+            </p>
+          )}
+          {pendingDuplicate && mergeResult && (
+            <DuplicateDialog
+              error={error}
+              existing={pendingDuplicate.existing}
+              incoming={pendingDuplicate.incoming}
+              isSaving={isSaving}
+              mergeLabel={strings.addToExisting}
+              mergeResult={mergeResult}
+              onCancel={() => setPendingDuplicate(null)}
+              onMerge={() => void handleMergeDuplicate()}
+              onSeparate={() => void handleAddSeparately()}
+              separateLabel={strings.addSeparately}
+            />
+          )}
+        </form>
+      </Dialog>
+    </>
   )
 }

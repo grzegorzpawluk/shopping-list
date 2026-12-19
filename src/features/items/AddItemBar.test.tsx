@@ -10,6 +10,11 @@ import { AddItemBar } from './AddItemBar'
 let database: ShoppingListDatabase
 let repository: DexieRepository
 
+async function openAddDialog(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: strings.addItemTitle }))
+  await screen.findByRole('dialog', { name: strings.addItemTitle })
+}
+
 async function saveItem(overrides: Partial<Item> = {}): Promise<Item> {
   await repository.initialize()
   const categories = await repository.getCategories()
@@ -53,6 +58,7 @@ describe('AddItemBar', () => {
   it('shows a validation message and does not save a blank name', async () => {
     const user = userEvent.setup()
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
 
     const submitButton = screen.getByRole('button', { name: 'Dodaj' })
     await waitFor(() => expect(submitButton).toBeEnabled())
@@ -65,6 +71,7 @@ describe('AddItemBar', () => {
   it('adds defaults with Enter and keeps focus in the name field', async () => {
     const user = userEvent.setup()
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
 
     const nameInput = screen.getByRole('textbox', { name: 'Nazwa produktu' })
     await waitFor(() =>
@@ -96,11 +103,15 @@ describe('AddItemBar', () => {
     })
     expect(nameInput).toHaveValue('')
     expect(nameInput).toHaveFocus()
+    expect(
+      screen.getByRole('dialog', { name: strings.addItemTitle }),
+    ).toBeInTheDocument()
   })
 
   it('rejects a quantity that is not greater than zero', async () => {
     const user = userEvent.setup()
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Dodaj' })).toBeEnabled(),
     )
@@ -122,6 +133,7 @@ describe('AddItemBar', () => {
   it('uses the selected quantity, unit, and category', async () => {
     const user = userEvent.setup()
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Dodaj' })).toBeEnabled(),
     )
@@ -160,6 +172,7 @@ describe('AddItemBar', () => {
     const user = userEvent.setup()
     const existing = await saveItem({ checked: true })
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
 
     await waitFor(() =>
       expect(
@@ -210,6 +223,7 @@ describe('AddItemBar', () => {
     const user = userEvent.setup()
     await saveItem({ unit: 'kg' })
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
 
     await waitFor(() =>
       expect(
@@ -250,6 +264,7 @@ describe('AddItemBar', () => {
     const user = userEvent.setup()
     const existing = await saveItem({ qty: 1, unit: 'kg' })
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
 
     await waitFor(() =>
       expect(
@@ -287,6 +302,7 @@ describe('AddItemBar', () => {
     const user = userEvent.setup()
     const existing = await saveItem()
     render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
 
     await waitFor(() =>
       expect(
@@ -300,10 +316,29 @@ describe('AddItemBar', () => {
     const nameInput = screen.getByRole('textbox', { name: strings.itemName })
     await user.type(nameInput, 'mleko{Enter}')
 
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('dialog', {
+        name: strings.duplicateTitle(
+          existing.name,
+          existing.qty,
+          existing.unit,
+        ),
+      }),
+    ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: strings.cancel }))
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('dialog', {
+        name: strings.duplicateTitle(
+          existing.name,
+          existing.qty,
+          existing.unit,
+        ),
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('dialog', { name: strings.addItemTitle }),
+    ).toBeInTheDocument()
     expect(nameInput).toHaveValue('mleko')
     await expect(repository.getItems()).resolves.toHaveLength(1)
   })

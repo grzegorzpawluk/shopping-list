@@ -109,7 +109,7 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 
 ## 8. UX
 
-- **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; lista pogrupowana; na dole stałe pole „Dodaj produkt…" (nad klawiaturą), przy nim wybór ilości/kategorii (rozwijany panel).
+- **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania; lista pogrupowana. Pływający przycisk FAB „+” w prawym dolnym rogu otwiera modal dodawania produktu.
 - **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, (później) Konto i udostępnianie.
 - Mobile-first (szerokość 360–430 px), obsługa jedną ręką, min. cele dotykowe 44 px, jasny i ciemny motyw wg systemu.
 - Język interfejsu: polski.
@@ -122,8 +122,11 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 - Ilość, jednostka i przyciski +/- pozostają czytelne; edycja i usunięcie są dyskretne, ale zachowują cele dotykowe 44 px.
 - Nagłówki kategorii są kompaktowe, wyraźnie odróżnione od produktów i pokazują dyskretnie liczbę kupionych/wszystkich.
 - Wyszukiwanie, filtry i sortowanie muszą być łatwe do użycia przy 320 px i przy wykorzystaniu większego ekranu.
-- Panel dodawania musi być zwężony w stanie podstawowym i rozwijać szczegóły dopiero po wyborze. Szczegóły nie mogą stale zajmować znaczącej części ekranu.
-- Dolny panel musi uwzględniać klawiaturę ekranową i `safe-area-inset-bottom`, nie może niechcący zasłaniać aktywnych pozycji listy.
+- Formularz dodawania jest dostępny wyłącznie w modalu otwieranym przyciskiem FAB. Nie może być stale widoczny w głównym widoku.
+- FAB ma ikonę „+”, stałe pozycjonowanie w prawym dolnym rogu, dostępny obszar dotykowy, `aria-label="Dodaj produkt"`, widoczny focus oraz stany hover i active.
+- Modal ma nagłówek „Dodaj produkt”, przycisk X i responsywne pola nazwy, ilości, jednostki i kategorii. Treść może przewijać się pionowo.
+- Modal dodawania zamyka się wyłącznie przyciskiem X. Kliknięcie backdropu, naciśnięcie Escape i dodanie produktu nie zamykają go.
+- Po zapisaniu produktu modal pozostaje otwarty, pole nazwy jest czyszczone i ponownie aktywowane, a pozostałe pola zachowują bieżące wartości. Formularz pozwala szybko dodawać kolejne produkty.
 - Arkusze i dialogi mają ograniczać wysokość do wysokości viewportu, przewijać treść pionowo i mieścić się na ekranie bez poziomego przewijania.
 - Jasny i ciemny motyw zachowują tę samą hierarchię informacji. Akcenty są oszczędne; stany hover, active, focus i disabled muszą być widoczne.
 - Długi tekst kategorii i nazwy produktu musi być obsługiwany przez zawijanie lub elastyczne skrócenie bez utraty dostępnych działań.

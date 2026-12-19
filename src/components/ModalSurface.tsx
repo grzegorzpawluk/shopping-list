@@ -8,6 +8,8 @@ interface ModalSurfaceProps {
   onClose: () => void
   children: ReactNode
   placement: 'center' | 'bottom'
+  closeOnBackdrop?: boolean
+  closeOnEscape?: boolean
 }
 
 export function ModalSurface({
@@ -16,9 +18,16 @@ export function ModalSurface({
   onClose,
   children,
   placement,
+  closeOnBackdrop = true,
+  closeOnEscape = true,
 }: ModalSurfaceProps) {
   const titleId = useId()
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) {
@@ -30,19 +39,23 @@ export function ModalSurface({
         ? document.activeElement
         : null
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose()
+      if (closeOnEscape && event.key === 'Escape') {
+        onCloseRef.current()
       }
     }
 
-    closeButtonRef.current?.focus()
+    const panel = closeButtonRef.current?.closest('[role="dialog"]')
+    const initialFocus =
+      panel?.querySelector<HTMLElement>('[data-autofocus="true"]') ??
+      closeButtonRef.current
+    initialFocus?.focus()
     document.addEventListener('keydown', handleKeyDown)
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
       previousFocus?.focus()
     }
-  }, [onClose, open])
+  }, [closeOnEscape, open])
 
   if (!open) {
     return null
@@ -58,7 +71,14 @@ export function ModalSurface({
       : 'w-full max-w-lg rounded-[var(--ui-panel-radius)]'
 
   return (
-    <div className={`fixed inset-0 z-50 flex bg-black/50 ${placementClasses}`}>
+    <div
+      className={`fixed inset-0 z-50 flex bg-black/50 ${placementClasses}`}
+      onMouseDown={(event) => {
+        if (closeOnBackdrop && event.target === event.currentTarget) {
+          onClose()
+        }
+      }}
+    >
       <section
         aria-labelledby={titleId}
         aria-modal="true"
@@ -76,7 +96,7 @@ export function ModalSurface({
             ref={closeButtonRef}
             variant="secondary"
           >
-            {strings.close}
+            ×
           </Button>
         </header>
         {children}

@@ -38,6 +38,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [ ] **T-12** 🔍 Logika `reset.ts` (tryby A i B) z testami jednostkowymi + dialog „Nowy miesiąc" z potwierdzeniem i cofnięciem (przez `bulkApply`). FR-10.
 - [ ] **T-13** 🔍 Eksport do JSON i import z walidacją schematu (np. zod), tryby zastąp/scal, test niepoprawnego pliku. FR-11. Tryb scalania łączy duplikaty wg FR-1a (bez dialogu).
 - [x] **T-14** Dopracowanie mobilne i redesign: kompaktowa lista, responsywne 320–1440 px, cele dotykowe ≥ 44 px, łatwy panel dodawania, safe area i klawiatura, spójne arkusze/dialogi, motyw jasny/ciemny. Akceptacja: brak poziomego przewijania, długie nazwy się zawijają, panel nie zasłania listy.
+- [x] **T-14a** FAB i modal dodawania: zastąpić stały panel przyciskiem „+”, wykorzystać `Dialog/ModalSurface`, zamykanie wyłącznie przez X, pozostawienie modala po zapisie i możliwość dodawania kolejnych produktów. Testy: FAB, otwarcie, backdrop/Escape, X, reset pola nazwy i brak podwójnego zapisu.
 - [ ] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
 
 ## Faza 2 — PWA i wdrożenie
