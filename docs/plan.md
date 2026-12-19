@@ -95,6 +95,10 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - Formularz dodawania jest prezentowany wyłącznie w `Dialog` opartym na wspólnym `ModalSurface`. FAB w `App`/`AddItemBar` otwiera formularz i pozostaje stały nad przewijaną listą.
 - Modal dodawania używa opcji `closeOnBackdrop=false` i `closeOnEscape=false`; przycisk X pozostaje jedynym zamykaczem. Pozostałe modale zachowują domyślne zamykanie zgodnie z ich zachowaniem.
 - Po zapisie formularz usuwa tylko nazwę, zachowuje ilość, jednostkę i kategorię oraz ponownie skupia pole nazwy. Zapis jest blokowany podczas oczekującego `upsert/bulkApply`.
+- Formularz tworzenia zachowuje stan `recurring` dla kolejnych produktów dodawanych bez zamknięcia modala.
+- Opcja `recurring` pozostaje w sekcji „Szczegóły produktu” i jest dostępna po jej rozwinięciu; sekcja ma ograniczoną wysokość i przewijanie na małym ekranie.
+- `Dialog` dodawania może używać pozycjonowania `top`; na telefonie panel jest przy górnej krawędzi, na większych ekranach pozostaje wyśrodkowany.
+- Sortowanie realizuje czysta funkcja `sortItems`: kategorii według kolejności kategorii, nazwy alfabetycznie, czasu dodania najnowsze najpierw. Produkty kupione pozostają na końcu.
 - Wspólne komponenty `Button`, `Dialog`, `Sheet`, `ModalSurface` i `Toast` stanowią podstawę spójnych kształtów, focusów i stanów.
 - Arkusze i dialogi mają ograniczoną wysokość viewportu, obsługiwać przewijanie pionowe i safe area.
 - Preferencje jasnego/ciemnego motywu są zachowane bez wprowadzania osobnych wariantów layoutu.

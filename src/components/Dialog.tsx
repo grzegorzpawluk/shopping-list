@@ -8,8 +8,9 @@ interface DialogProps {
   children: ReactNode
   closeOnBackdrop?: boolean
   closeOnEscape?: boolean
+  placement?: 'center' | 'top'
 }
 
-export function Dialog(props: DialogProps) {
-  return <ModalSurface {...props} placement="center" />
+export function Dialog({ placement = 'center', ...props }: DialogProps) {
+  return <ModalSurface {...props} placement={placement} />
 }

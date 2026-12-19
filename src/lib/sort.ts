@@ -12,6 +12,30 @@ export function sortItems(
   )
 
   return [...items].sort((first, second) => {
+    if (mode === 'name') {
+      if (first.checked !== second.checked) {
+        return first.checked ? 1 : -1
+      }
+      const nameDifference = first.name.localeCompare(second.name, 'pl', {
+        sensitivity: 'base',
+      })
+      if (nameDifference !== 0) {
+        return nameDifference
+      }
+      return first.id.localeCompare(second.id)
+    }
+
+    if (mode === 'createdAt') {
+      if (first.checked !== second.checked) {
+        return first.checked ? 1 : -1
+      }
+      const createdAtDifference = second.createdAt - first.createdAt
+      if (createdAtDifference !== 0) {
+        return createdAtDifference
+      }
+      return first.id.localeCompare(second.id)
+    }
+
     const firstCategory = categoriesById.get(first.categoryId)
     const secondCategory = categoriesById.get(second.categoryId)
     const categoryOrderDifference =
@@ -44,16 +68,6 @@ export function sortItems(
 
     if (first.checked !== second.checked) {
       return first.checked ? 1 : -1
-    }
-
-    if (mode === 'name') {
-      return first.name.localeCompare(second.name, 'pl', {
-        sensitivity: 'base',
-      })
-    }
-
-    if (mode === 'createdAt') {
-      return first.createdAt - second.createdAt
     }
 
     return 0

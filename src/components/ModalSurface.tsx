@@ -7,7 +7,7 @@ interface ModalSurfaceProps {
   title: string
   onClose: () => void
   children: ReactNode
-  placement: 'center' | 'bottom'
+  placement: 'center' | 'bottom' | 'top'
   closeOnBackdrop?: boolean
   closeOnEscape?: boolean
 }
@@ -64,7 +64,9 @@ export function ModalSurface({
   const placementClasses =
     placement === 'bottom'
       ? 'items-end justify-center'
-      : 'items-center justify-center p-4'
+      : placement === 'top'
+        ? 'items-start justify-center px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] sm:items-center sm:p-4'
+        : 'items-center justify-center p-4'
   const panelClasses =
     placement === 'bottom'
       ? 'w-full max-w-2xl rounded-t-[var(--ui-panel-radius)] pb-[calc(1rem+env(safe-area-inset-bottom))]'
@@ -82,7 +84,7 @@ export function ModalSurface({
       <section
         aria-labelledby={titleId}
         aria-modal="true"
-        className={`max-h-[88vh] overflow-y-auto bg-white p-4 text-slate-950 shadow-xl sm:p-5 dark:bg-slate-900 dark:text-white ${panelClasses}`}
+        className={`max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top))] overflow-y-auto overscroll-contain bg-white p-4 text-slate-950 shadow-xl sm:max-h-[88vh] sm:p-5 dark:bg-slate-900 dark:text-white ${panelClasses}`}
         role="dialog"
       >
         <header className="mb-3 flex min-w-0 items-center justify-between gap-2">

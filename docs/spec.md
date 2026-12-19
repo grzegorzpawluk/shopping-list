@@ -61,6 +61,7 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
   - Zmiana nazwy w edycji na istniejącą → ten sam dialog; po scaleniu edytowany produkt jest soft-deleted, a ilości sumują się.
 - **FR-4:** Zmiana stanu widoczna < 100 ms, trwała po odświeżeniu strony.
 - **FR-7:** Produkty kupione zawsze są pod niekupionymi w obrębie swojej grupy.
+- **FR-9:** Pole „Stały produkt" jest dostępne przy tworzeniu i edycji. W formularzu tworzenia wybór pozostaje ustawiony dla kolejnych produktów dodawanych bez zamknięcia modala.
 - **FR-10:** Po wybraniu (B): produkty `recurring` mają `checked=false`, pozostałe są soft-deleted. Cofnięcie przywraca stan sprzed resetu.
 - **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal. W trybie scalania produkty o tej samej znormalizowanej nazwie są łączone wg FR-1a (bez dialogu).
 - **FR-13:** Po pierwszym załadowaniu aplikacja uruchamia się w trybie samolotowym; Lighthouse PWA bez błędów krytycznych.
@@ -125,6 +126,9 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 - Formularz dodawania jest dostępny wyłącznie w modalu otwieranym przyciskiem FAB. Nie może być stale widoczny w głównym widoku.
 - FAB ma ikonę „+”, stałe pozycjonowanie w prawym dolnym rogu, dostępny obszar dotykowy, `aria-label="Dodaj produkt"`, widoczny focus oraz stany hover i active.
 - Modal ma nagłówek „Dodaj produkt”, przycisk X i responsywne pola nazwy, ilości, jednostki i kategorii. Treść może przewijać się pionowo.
+- Formularz tworzenia zawiera „Stały produkt"; wybór pozostaje ustawiony dla kolejnych produktów dodawanych bez zamknięcia modala.
+- Opcja „Stały produkt” jest widoczna w rozwiniętej sekcji „Szczegóły produktu”; sekcja zachowuje przewijanie i nie może być ukryta przez klawiaturę.
+- Na telefonie modal tworzenia produktu jest pozycjonowany u góry, z wysokością dopasowaną do viewportu i przewijaniem zawartości.
 - Modal dodawania zamyka się wyłącznie przyciskiem X. Kliknięcie backdropu, naciśnięcie Escape i dodanie produktu nie zamykają go.
 - Po zapisaniu produktu modal pozostaje otwarty, pole nazwy jest czyszczone i ponownie aktywowane, a pozostałe pola zachowują bieżące wartości. Formularz pozwala szybko dodawać kolejne produkty.
 - Arkusze i dialogi mają ograniczać wysokość do wysokości viewportu, przewijać treść pionowo i mieścić się na ekranie bez poziomego przewijania.

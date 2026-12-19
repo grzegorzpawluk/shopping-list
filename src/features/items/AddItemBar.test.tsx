@@ -108,6 +108,49 @@ describe('AddItemBar', () => {
     ).toBeInTheDocument()
   })
 
+  it('creates recurring products and preserves recurring choice for the next product', async () => {
+    const user = userEvent.setup()
+    render(<AddItemBar repository={repository} />)
+    await openAddDialog(user)
+
+    await user.click(
+      screen.getByRole('button', { name: strings.addItemOptions }),
+    )
+    const recurringCheckbox = screen.getByRole('checkbox', {
+      name: strings.recurring,
+    })
+    expect(screen.getByText(strings.addItemOptions)).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(recurringCheckbox).toBeVisible()
+    await user.click(recurringCheckbox)
+    await user.type(
+      screen.getByRole('textbox', { name: strings.itemName }),
+      'Chleb{Enter}',
+    )
+
+    await waitFor(async () => {
+      expect(await repository.getItems()).toEqual([
+        expect.objectContaining({ name: 'Chleb', recurring: true }),
+      ])
+    })
+    expect(recurringCheckbox).toBeChecked()
+
+    await user.type(
+      screen.getByRole('textbox', { name: strings.itemName }),
+      'Mleko{Enter}',
+    )
+    await waitFor(async () => {
+      expect(await repository.getItems()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Chleb', recurring: true }),
+          expect.objectContaining({ name: 'Mleko', recurring: true }),
+        ]),
+      )
+    })
+  })
+
   it('rejects a quantity that is not greater than zero', async () => {
     const user = userEvent.setup()
     render(<AddItemBar repository={repository} />)

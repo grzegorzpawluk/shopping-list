@@ -85,8 +85,8 @@ const items: Item[] = [
 describe('sortItems', () => {
   it.each([
     ['category', ['apple', 'carrot', 'yogurt', 'milk', 'milk-bought']],
-    ['name', ['apple', 'carrot', 'yogurt', 'milk', 'milk-bought']],
-    ['createdAt', ['apple', 'carrot', 'milk', 'yogurt', 'milk-bought']],
+    ['name', ['apple', 'yogurt', 'milk', 'milk-bought', 'carrot']],
+    ['createdAt', ['yogurt', 'apple', 'milk', 'carrot', 'milk-bought']],
   ] as const)(
     'sorts by %s with checked items last within each category',
     (mode: ItemSortMode, expectedIds: readonly string[]) => {
@@ -102,5 +102,27 @@ describe('sortItems', () => {
     sortItems(input, categories, 'name')
 
     expect(input).toEqual(items)
+  })
+
+  it('sorts names alphabetically and removes category priority in name mode', () => {
+    const sorted = sortItems(items, categories, 'name')
+    expect(sorted.map((item) => item.name)).toEqual([
+      'Jabłko',
+      'Jogurt',
+      'Mleko',
+      'A Mleko',
+      'Marchew',
+    ])
+  })
+
+  it('sorts newest additions first in createdAt mode', () => {
+    const sorted = sortItems(items, categories, 'createdAt')
+    expect(sorted.map((item) => item.id)).toEqual([
+      'yogurt',
+      'apple',
+      'milk',
+      'carrot',
+      'milk-bought',
+    ])
   })
 })

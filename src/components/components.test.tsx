@@ -60,4 +60,21 @@ describe('shared UI components', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zamknij' }))
     expect(onClose).toHaveBeenCalledOnce()
   })
+
+  it('supports top placement for a mobile add dialog', () => {
+    render(
+      <Dialog
+        open
+        onClose={() => undefined}
+        placement="top"
+        title="Dodaj produkt"
+      >
+        <p>Treść formularza</p>
+      </Dialog>,
+    )
+
+    expect(
+      screen.getByRole('dialog', { name: 'Dodaj produkt' }).parentElement,
+    ).toHaveClass('items-start')
+  })
 })

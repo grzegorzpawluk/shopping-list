@@ -30,6 +30,7 @@ function createNewItem(
   qty: number,
   unit: Unit,
   categoryId: string,
+  recurring: boolean,
 ): Item {
   const timestamp = Date.now()
 
@@ -40,7 +41,7 @@ function createNewItem(
     unit,
     categoryId,
     checked: false,
-    recurring: false,
+    recurring,
     createdAt: timestamp,
     updatedAt: timestamp,
     deletedAt: null,
@@ -68,6 +69,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
   const [quantity, setQuantity] = useState('1')
   const [unit, setUnit] = useState<Unit>('szt')
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
+  const [recurring, setRecurring] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -177,6 +179,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
       parsedQuantity,
       unit,
       selectedCategory.id,
+      recurring,
     )
 
     const duplicate = findDuplicate(items.data ?? [], item.name)
@@ -283,6 +286,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
         closeOnEscape={false}
         onClose={() => setOpen(false)}
         open={open}
+        placement="top"
         title={strings.addItemTitle}
       >
         <form aria-label={strings.addItemForm} onSubmit={handleSubmit}>
@@ -335,7 +339,7 @@ export function AddItemBar({ repository }: AddItemBarProps) {
           </Button>
 
           <div
-            className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3"
+            className="mt-2 grid max-h-[45vh] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:max-h-none sm:grid-cols-3"
             hidden={!detailsOpen}
             id="add-item-details"
           >
@@ -404,6 +408,16 @@ export function AddItemBar({ repository }: AddItemBarProps) {
                   </option>
                 ))}
               </select>
+            </label>
+
+            <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium sm:col-span-3">
+              <input
+                checked={recurring}
+                className="size-5 accent-blue-700"
+                onChange={(event) => setRecurring(event.currentTarget.checked)}
+                type="checkbox"
+              />
+              {strings.recurring}
             </label>
           </div>
 

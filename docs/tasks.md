@@ -39,6 +39,8 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-13** 🔍 Eksport do JSON i import z walidacją schematu (np. zod), tryby zastąp/scal, test niepoprawnego pliku. FR-11. Tryb scalania łączy duplikaty wg FR-1a (bez dialogu).
 - [x] **T-14** Dopracowanie mobilne i redesign: kompaktowa lista, responsywne 320–1440 px, cele dotykowe ≥ 44 px, łatwy panel dodawania, safe area i klawiatura, spójne arkusze/dialogi, motyw jasny/ciemny. Akceptacja: brak poziomego przewijania, długie nazwy się zawijają, panel nie zasłania listy.
 - [x] **T-14a** FAB i modal dodawania: zastąpić stały panel przyciskiem „+”, wykorzystać `Dialog/ModalSurface`, zamykanie wyłącznie przez X, pozostawienie modala po zapisie i możliwość dodawania kolejnych produktów. Testy: FAB, otwarcie, backdrop/Escape, X, reset pola nazwy i brak podwójnego zapisu.
+- [x] **T-14b** Stały produkt i sortowanie: dodaj checkbox „Stały produkt” do formularza tworzenia z zachowaniem wyboru dla kolejnych produktów; napraw działanie sortowania według nazwy, kategorii i czasu dodania oraz dodaj testy. FR-7, FR-9.
+- [x] **T-14c** Pozycja i szczegóły formularza tworzenia: umieść modal tworzenia u góry ekranu na telefonie; zachowaj checkbox „Stały produkt” w rozwiniętej sekcji szczegółów i zapewnij przewijanie wraz z klawiaturą. FR-9.
 - [ ] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
 
 ## Faza 2 — PWA i wdrożenie
