@@ -8,6 +8,7 @@ interface ToastProps {
   onClose?: () => void
   durationMs?: number
   floating?: boolean
+  stacked?: boolean
   undoDisabled?: boolean
   closeDisabled?: boolean
   progressPaused?: boolean
@@ -22,6 +23,7 @@ export function Toast({
   onClose,
   durationMs,
   floating = false,
+  stacked = false,
   undoDisabled = false,
   closeDisabled = false,
   progressPaused = false,
@@ -32,7 +34,9 @@ export function Toast({
     <div
       className={
         floating
-          ? 'pointer-events-none fixed right-[calc(env(safe-area-inset-right)+0.75rem)] top-[calc(env(safe-area-inset-top)+0.75rem)] z-[60] w-[calc(100vw-env(safe-area-inset-left)-env(safe-area-inset-right)-1.5rem)] max-w-sm'
+          ? stacked
+            ? 'relative w-full'
+            : 'pointer-events-none fixed right-[calc(env(safe-area-inset-right)+0.75rem)] top-[calc(env(safe-area-inset-top)+0.75rem)] z-[60] w-[calc(100vw-env(safe-area-inset-left)-env(safe-area-inset-right)-1.5rem)] max-w-sm'
           : undefined
       }
     >

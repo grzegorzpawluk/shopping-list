@@ -681,7 +681,7 @@ describe('ItemList', () => {
     })
   })
 
-  it('replaces the deletion toast and restores only the latest product', async () => {
+  it('keeps the latest three deletion toasts in order and restores them independently', async () => {
     const user = userEvent.setup()
     const firstItem = await saveItem()
     const secondItem = await saveItem({
@@ -701,74 +701,82 @@ describe('ItemList', () => {
       recurring: true,
       createdAt: 321,
     })
+    const fourthItem = await saveItem({
+      id: 'item-4',
+      name: 'Masło',
+      qty: 1,
+      unit: 'szt',
+      createdAt: 456,
+    })
     render(<ItemList repository={repository} />)
     await screen.findByRole('checkbox', {
       name: strings.markAsBought(firstItem.name),
     })
 
-    await user.click(
-      screen.getByRole('button', { name: strings.deleteItem(firstItem.name) }),
-    )
-    expect(
-      await screen.findByText(strings.itemDeletedMessage(firstItem.name)),
-    ).toBeInTheDocument()
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('checkbox', {
-          name: strings.markAsBought(firstItem.name),
-        }),
-      ).not.toBeInTheDocument(),
-    )
-    await user.click(
-      screen.getByRole('button', {
-        name: strings.deleteItem(secondItem.name),
-      }),
-    )
-    await user.click(
-      screen.getByRole('button', {
-        name: strings.deleteItem(thirdItem.name),
-      }),
-    )
-    expect(
-      await screen.findByText(strings.itemDeletedMessage(thirdItem.name)),
-    ).toBeInTheDocument()
+    for (const item of [firstItem, secondItem, thirdItem, fourthItem]) {
+      await user.click(
+        screen.getByRole('button', { name: strings.deleteItem(item.name) }),
+      )
+      await screen.findByText(strings.itemDeletedMessage(item.name))
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('checkbox', {
+            name: strings.markAsBought(item.name),
+          }),
+        ).not.toBeInTheDocument(),
+      )
+    }
+
     await waitFor(async () =>
       expect(await repository.getItems()).toMatchObject([
         { id: firstItem.id, deletedAt: expect.any(Number) },
         { id: secondItem.id, deletedAt: expect.any(Number) },
         { id: thirdItem.id, deletedAt: expect.any(Number) },
+        { id: fourthItem.id, deletedAt: expect.any(Number) },
       ]),
     )
     expect(
       screen.getAllByRole('heading', { name: strings.itemDeletedTitle }),
-    ).toHaveLength(1)
+    ).toHaveLength(3)
+    expect(
+      screen
+        .getAllByRole('heading', { name: strings.itemDeletedTitle })
+        .map((heading) => heading.parentElement?.nextElementSibling?.textContent),
+    ).toEqual([
+      strings.itemDeletedMessage(secondItem.name),
+      strings.itemDeletedMessage(thirdItem.name),
+      strings.itemDeletedMessage(fourthItem.name),
+    ])
     expect(
       screen.queryByText(strings.itemDeletedMessage(firstItem.name)),
     ).not.toBeInTheDocument()
-    expect(
-      screen.queryByText(strings.itemDeletedMessage(secondItem.name)),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: strings.restoreItem }),
-    ).toBeVisible()
 
-    await user.click(screen.getByRole('button', { name: strings.restoreItem }))
+    const thirdItemToast = screen
+      .getByText(strings.itemDeletedMessage(thirdItem.name))
+      .closest<HTMLElement>('[role="status"]')
+    if (!thirdItemToast) {
+      throw new Error('The deleted item toast was not rendered.')
+    }
+    await user.click(
+      within(thirdItemToast).getByRole('button', {
+        name: strings.restoreItem,
+      }),
+    )
+
     await waitFor(async () =>
-      expect(await repository.getItems()).toMatchObject([
-        { id: firstItem.id, deletedAt: expect.any(Number) },
-        { id: secondItem.id, deletedAt: expect.any(Number) },
-        {
-          id: thirdItem.id,
-          name: thirdItem.name,
-          qty: thirdItem.qty,
-          unit: thirdItem.unit,
-          categoryId: thirdItem.categoryId,
-          checked: thirdItem.checked,
-          recurring: thirdItem.recurring,
-          createdAt: thirdItem.createdAt,
-          deletedAt: null,
-        },
-      ]),
+      expect(
+        (await repository.getItems()).find(({ id }) => id === thirdItem.id),
+      ).toMatchObject({
+        id: thirdItem.id,
+        name: thirdItem.name,
+        qty: thirdItem.qty,
+        unit: thirdItem.unit,
+        categoryId: thirdItem.categoryId,
+        checked: thirdItem.checked,
+        recurring: thirdItem.recurring,
+        createdAt: thirdItem.createdAt,
+        deletedAt: null,
+      }),
     )
     await waitFor(() => {
       expect(
@@ -777,7 +785,40 @@ describe('ItemList', () => {
       expect(
         screen.queryByText(strings.itemDeletedMessage(thirdItem.name)),
       ).not.toBeInTheDocument()
+      expect(
+        screen.getAllByRole('heading', { name: strings.itemDeletedTitle }),
+      ).toHaveLength(2)
     })
+    const secondItemToast = screen
+      .getByText(strings.itemDeletedMessage(secondItem.name))
+      .closest<HTMLElement>('[role="status"]')
+    if (!secondItemToast) {
+      throw new Error('The deleted item toast was not rendered.')
+    }
+    await user.click(
+      within(secondItemToast).getByRole('button', {
+        name: strings.closeNotification,
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByText(strings.itemDeletedMessage(secondItem.name)),
+      ).not.toBeInTheDocument(),
+    )
+    expect(
+      screen.getByText(strings.itemDeletedMessage(fourthItem.name)),
+    ).toBeInTheDocument()
+
+    const savedItems = await repository.getItems()
+    expect(savedItems.find(({ id }) => id === firstItem.id)?.deletedAt).toEqual(
+      expect.any(Number),
+    )
+    expect(savedItems.find(({ id }) => id === secondItem.id)?.deletedAt).toEqual(
+      expect.any(Number),
+    )
+    expect(savedItems.find(({ id }) => id === fourthItem.id)?.deletedAt).toEqual(
+      expect.any(Number),
+    )
   })
 
   it('closes the deletion toast without restoring the product', async () => {

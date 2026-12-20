@@ -62,12 +62,12 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
   - Produkt usunięty (soft delete) nie jest duplikatem.
   - Zmiana nazwy w edycji na istniejącą → ten sam dialog; po scaleniu edytowany produkt jest soft-deleted, a ilości sumują się.
 - **FR-2:**
-  - Po usunięciu aktywnego produktu pojawia się jeden Toast przypięty do prawego górnego rogu ekranu, poza przewijaną listą. Uwzględnia safe area, działa na telefonie i komputerze, nie zmienia układu listy i pozostaje nad pozostałymi elementami UI.
+  - Po usunięciu aktywnego produktu pojawia się Toast przypięty do prawego górnego rogu ekranu, poza przewijaną listą. Widoczne są maksymalnie trzy powiadomienia, ułożone od najstarszego u góry do najnowszego na dole. Uwzględnia safe area, działa na telefonie i komputerze, nie zmienia układu listy i pozostaje nad pozostałymi elementami UI.
   - Toast zawiera tytuł „Produkt usunięty”, nazwę produktu, przycisk „Przywróć”, przycisk X i pasek odliczający domyślne ~5 s.
-  - W danej chwili dostępny jest tylko jeden Toast cofania usunięcia. Każde następne udane usunięcie zastępuje poprzedni komunikat i rozpoczyna pełne odliczanie; można przywrócić wyłącznie produkt wskazany przez aktualny Toast.
-  - X lub upływ czasu zamyka Toast, ale produkt pozostaje usunięty. Przywrócenie aktualizuje istniejący soft-deleted rekord, zachowuje jego ID i właściwości, po sukcesie zamyka Toast i odświeża listę bez przeładowania.
-  - Nowe usunięcie, zamknięcie, próba przywrócenia oraz odmontowanie czyści odpowiedni timer; stary timer nie może zamknąć nowszego Toastu. Wielokrotne kliknięcie „Przywróć” nie wykonuje wielokrotnej operacji.
-  - Błąd przywracania jest jawnie pokazany; produkt nie jest prezentowany jako przywrócony, a bieżący Toast pozostaje dostępny do ponowienia.
+  - Każdy Toast ma własne odliczanie; czwarte i kolejne nowe powiadomienie usuwa z widoku najstarsze, ale nie przywraca usuniętego produktu. Toasty można zamykać i przywracać niezależnie.
+  - X lub upływ czasu zamyka wybrany Toast, ale produkt pozostaje usunięty. Przywrócenie aktualizuje istniejący soft-deleted rekord, zachowuje jego ID i właściwości, po sukcesie zamyka tylko odpowiedni Toast i odświeża listę bez przeładowania.
+  - Usunięcie najstarszego powiadomienia, zamknięcie, próba przywrócenia oraz odmontowanie czyści odpowiedni timer; stary timer nie może zamknąć innego Toastu. Wielokrotne kliknięcie „Przywróć” nie wykonuje wielokrotnej operacji.
+  - Błąd przywracania jest jawnie pokazany przy odpowiednim powiadomieniu; produkt nie jest prezentowany jako przywrócony, a Toast pozostaje dostępny do ponowienia.
   - Cele dotykowe mają co najmniej 44 px, komunikat ma semantykę live region, nie blokuje listy, zachowuje czytelność na wąskim ekranie i respektuje `prefers-reduced-motion`.
 - **FR-4:** Zmiana stanu widoczna < 100 ms, trwała po odświeżeniu strony.
 - **FR-7:**
@@ -128,7 +128,7 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 ## 8. UX
 
 - **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania (kategorie domyślnie, nazwa rosnąco/malejąco, czas dodania rosnąco/malejąco); widok pogrupowany wg kategorii dla sortowania kategoriami oraz płaska lista bez nagłówków kategorii dla sortowania nazwą lub czasem dodania. W grupach kategorii produkty są zawsze sortowane po nazwie rosnąco. Pływający przycisk FAB „+” w prawym dolnym rogu otwiera modal dodawania produktu.
-- **Cofanie usunięcia:** pojedynczy, stały Toast w prawym górnym rogu, niezależny od przewijania listy. Zawiera nazwę usuniętego produktu, „Przywróć” i X; znika po ~5 s z paskiem postępu. Nowsze usunięcie zastępuje poprzedni Toast. X i timeout nie przywracają produktu; wyłącznie „Przywróć” przywraca ostatni produkt.
+- **Cofanie usunięcia:** do trzech stałych Toastów w prawym górnym rogu, niezależnych od przewijania listy; najstarszy jest na górze, najnowszy na dole. Każdy zawiera nazwę usuniętego produktu, „Przywróć” i X; znika po ~5 s z paskiem postępu. Kolejne usunięcie ponad limit usuwa z widoku najstarszy Toast, ale pozostawia produkt usunięty. X i timeout nie przywracają produktu; wyłącznie „Przywróć” przywraca produkt wskazany przez dany Toast.
 - **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, (później) Konto i udostępnianie.
 - Mobile-first (szerokość 360–430 px), obsługa jedną ręką, min. cele dotykowe 44 px, jasny i ciemny motyw wg systemu.
 - Język interfejsu: polski.
