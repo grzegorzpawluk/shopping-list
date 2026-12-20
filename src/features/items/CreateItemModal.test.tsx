@@ -61,6 +61,42 @@ afterEach(async () => {
 })
 
 describe('CreateItemModal', () => {
+  it('uses product-specific names and disables autocomplete for every field', async () => {
+    const user = userEvent.setup()
+    render(<CreateItemModal repository={repository} />)
+    await openAddDialog(user)
+
+    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    const quantityInput = screen.getByRole('spinbutton', {
+      name: strings.quantity,
+    })
+    const unitSelect = screen.getByRole('combobox', { name: strings.unit })
+    const categorySelect = screen.getByRole('combobox', {
+      name: strings.category,
+    })
+    const recurringCheckbox = screen.getByRole('checkbox', {
+      name: strings.recurring,
+    })
+    const form = nameInput.closest('form')
+    const fields = [
+      nameInput,
+      quantityInput,
+      unitSelect,
+      categorySelect,
+      recurringCheckbox,
+    ]
+
+    expect(form).toHaveAttribute('autocomplete', 'off')
+    fields.forEach((field) => {
+      expect(field).toHaveAttribute('autocomplete', 'off')
+    })
+    expect(nameInput).toHaveAttribute('name', 'productName')
+    expect(quantityInput).toHaveAttribute('name', 'productQuantity')
+    expect(unitSelect).toHaveAttribute('name', 'productUnit')
+    expect(categorySelect).toHaveAttribute('name', 'productCategory')
+    expect(recurringCheckbox).toHaveAttribute('name', 'productRecurring')
+  })
+
   it('keeps entered data and the modal open after a save failure', async () => {
     const user = userEvent.setup()
     const failingRepository = new FailingDexieRepository(database)

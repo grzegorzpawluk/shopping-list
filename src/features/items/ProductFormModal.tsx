@@ -378,6 +378,7 @@ export function ProductFormModal({
         aria-label={
           mode === 'create' ? strings.addItemForm : strings.editItemTitle('')
         }
+        autoComplete="off"
         className="flex min-h-0 max-h-[inherit] flex-1 flex-col"
         onSubmit={handleSubmit}
       >
@@ -405,6 +406,7 @@ export function ProductFormModal({
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
               data-autofocus="true"
               id="product-form-name"
+              name="productName"
               onChange={(event) => {
                 setName(event.currentTarget.value)
                 setError(null)
@@ -425,9 +427,11 @@ export function ProductFormModal({
                   error === strings.quantityInvalid ? errorId : undefined
                 }
                 aria-invalid={error === strings.quantityInvalid}
+                autoComplete="off"
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
                 id="product-form-quantity"
                 inputMode="decimal"
+                name="productQuantity"
                 onChange={(event) => {
                   setQuantity(event.currentTarget.value)
                   setError(null)
@@ -441,8 +445,10 @@ export function ProductFormModal({
             <label className="text-sm font-medium" htmlFor="product-form-unit">
               {strings.unit}
               <select
+                autoComplete="off"
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
                 id="product-form-unit"
+                name="productUnit"
                 onChange={(event) => {
                   const nextUnit = unitOptions.find(
                     (option) => option.value === event.currentTarget.value,
@@ -469,9 +475,11 @@ export function ProductFormModal({
           >
             {strings.category}
             <select
+              autoComplete="off"
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
               disabled={categories.isLoading || categoriesUnavailable}
               id="product-form-category"
+              name="productCategory"
               onChange={(event) => {
                 setSelectedCategoryId(event.currentTarget.value)
                 setError(null)
@@ -488,8 +496,10 @@ export function ProductFormModal({
 
           <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-medium">
             <input
+              autoComplete="off"
               checked={recurring}
               className="size-5 accent-blue-700"
+              name="productRecurring"
               onChange={(event) => setRecurring(event.currentTarget.checked)}
               type="checkbox"
             />

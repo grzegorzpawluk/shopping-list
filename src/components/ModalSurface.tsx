@@ -40,9 +40,24 @@ export function ModalSurface({
     const viewport = window.visualViewport
     const updateViewport = () => {
       if (panelRef.current) {
+        if (placement === 'top') {
+          panelRef.current.style.top = `${viewport?.offsetTop ?? 0}px`
+        }
         panelRef.current.style.maxHeight = `calc(${
           viewport?.height ?? window.innerHeight
         }px - 1.5rem - env(safe-area-inset-top))`
+
+        const activeElement =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null
+        if (
+          activeElement &&
+          panelRef.current.contains(activeElement) &&
+          typeof activeElement.scrollIntoView === 'function'
+        ) {
+          activeElement.scrollIntoView({ block: 'nearest' })
+        }
       }
     }
     updateViewport()
@@ -55,7 +70,7 @@ export function ModalSurface({
       viewport?.removeEventListener('scroll', updateViewport)
       window.removeEventListener('resize', updateViewport)
     }
-  }, [open])
+  }, [open, placement])
 
   useEffect(() => {
     if (!open) {
