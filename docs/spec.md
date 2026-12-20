@@ -32,7 +32,7 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
 | FR-1  | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne")                                                                                                                                                                                                                                                        | M   |
 | FR-1a | Wykrywanie duplikatów po nazwie (patrz „Unikalność nazwy" w pkt 7): przy dodawaniu i zmianie nazwy produkt o tej samej znormalizowanej nazwie jest traktowany jako ten sam produkt, a ilości się sumują (mleko 1 l + 2 l = 3 l)                                                                                                                         | M   |
-| FR-2  | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez ~5 s)                                                                                                                                                                                                                                                               | M   |
+| FR-2  | Edycja i usunięcie produktu (usunięcie = soft delete, z możliwością cofnięcia przez pojedynczy Toast przez ~5 s)                                                                                                                                                                                                                                                                             | M   |
 | FR-3  | Zmiana ilości przyciskami +/− bez wchodzenia w edycję                                                                                                                                                                                                                                                                                                   | M   |
 | FR-4  | Odznaczanie „kupione" jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone                                                                                                                                                                                                                                                                    | M   |
 | FR-5  | Kategorie: domyślny zestaw + dodawanie, zmiana nazwy, usuwanie, zmiana kolejności                                                                                                                                                                                                                                                                       | M   |
@@ -61,6 +61,14 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
   - Duplikat jest kupiony → dialog proponuje przywrócenie (checked=false) z nową ilością.
   - Produkt usunięty (soft delete) nie jest duplikatem.
   - Zmiana nazwy w edycji na istniejącą → ten sam dialog; po scaleniu edytowany produkt jest soft-deleted, a ilości sumują się.
+- **FR-2:**
+  - Po usunięciu aktywnego produktu pojawia się jeden Toast przypięty do prawego górnego rogu ekranu, poza przewijaną listą. Uwzględnia safe area, działa na telefonie i komputerze, nie zmienia układu listy i pozostaje nad pozostałymi elementami UI.
+  - Toast zawiera tytuł „Produkt usunięty”, nazwę produktu, przycisk „Przywróć”, przycisk X i pasek odliczający domyślne ~5 s.
+  - W danej chwili dostępny jest tylko jeden Toast cofania usunięcia. Każde następne udane usunięcie zastępuje poprzedni komunikat i rozpoczyna pełne odliczanie; można przywrócić wyłącznie produkt wskazany przez aktualny Toast.
+  - X lub upływ czasu zamyka Toast, ale produkt pozostaje usunięty. Przywrócenie aktualizuje istniejący soft-deleted rekord, zachowuje jego ID i właściwości, po sukcesie zamyka Toast i odświeża listę bez przeładowania.
+  - Nowe usunięcie, zamknięcie, próba przywrócenia oraz odmontowanie czyści odpowiedni timer; stary timer nie może zamknąć nowszego Toastu. Wielokrotne kliknięcie „Przywróć” nie wykonuje wielokrotnej operacji.
+  - Błąd przywracania jest jawnie pokazany; produkt nie jest prezentowany jako przywrócony, a bieżący Toast pozostaje dostępny do ponowienia.
+  - Cele dotykowe mają co najmniej 44 px, komunikat ma semantykę live region, nie blokuje listy, zachowuje czytelność na wąskim ekranie i respektuje `prefers-reduced-motion`.
 - **FR-4:** Zmiana stanu widoczna < 100 ms, trwała po odświeżeniu strony.
 - **FR-7:**
   - Domyślne sortowanie wg kategorii pokazuje sekcje kategorii w ich kolejności; produkty w każdej sekcji (także kupione) są sortowane po nazwie rosnąco, a kupione pozostają na dole swojej kategorii.
@@ -120,6 +128,7 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 ## 8. UX
 
 - **Ekran główny:** pasek wyszukiwania, filtr, menu sortowania (kategorie domyślnie, nazwa rosnąco/malejąco, czas dodania rosnąco/malejąco); widok pogrupowany wg kategorii dla sortowania kategoriami oraz płaska lista bez nagłówków kategorii dla sortowania nazwą lub czasem dodania. W grupach kategorii produkty są zawsze sortowane po nazwie rosnąco. Pływający przycisk FAB „+” w prawym dolnym rogu otwiera modal dodawania produktu.
+- **Cofanie usunięcia:** pojedynczy, stały Toast w prawym górnym rogu, niezależny od przewijania listy. Zawiera nazwę usuniętego produktu, „Przywróć” i X; znika po ~5 s z paskiem postępu. Nowsze usunięcie zastępuje poprzedni Toast. X i timeout nie przywracają produktu; wyłącznie „Przywróć” przywraca ostatni produkt.
 - **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, (później) Konto i udostępnianie.
 - Mobile-first (szerokość 360–430 px), obsługa jedną ręką, min. cele dotykowe 44 px, jasny i ciemny motyw wg systemu.
 - Język interfejsu: polski.

@@ -7,7 +7,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ShoppingListDatabase } from '../../data/db'
 import { DexieRepository } from '../../data/dexieRepository'
 import type { Item } from '../../data/types'
@@ -67,6 +67,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup()
+  vi.restoreAllMocks()
   await database.delete()
 })
 
@@ -103,7 +104,9 @@ describe('ItemList', () => {
 
     render(<ItemList repository={repository} />)
     const dairyHeading = await screen.findByRole('button', { name: /Nabiał/ })
-    const produceHeading = screen.getByRole('button', { name: /Warzywa i owoce/ })
+    const produceHeading = screen.getByRole('button', {
+      name: /Warzywa i owoce/,
+    })
 
     await user.click(
       screen.getByRole('button', { name: strings.collapseAllCategories }),
@@ -554,9 +557,9 @@ describe('ItemList', () => {
     await user.click(
       screen.getByRole('button', { name: strings.editItem(second.name) }),
     )
-    expect(
-      screen.getByRole('textbox', { name: strings.itemName }),
-    ).toHaveValue('Chleb')
+    expect(screen.getByRole('textbox', { name: strings.itemName })).toHaveValue(
+      'Chleb',
+    )
   })
 
   it('merges an edited name into a purchased duplicate and can undo the merge', async () => {
@@ -678,12 +681,25 @@ describe('ItemList', () => {
     })
   })
 
-  it('soft-deletes products and restores each from its undo toast', async () => {
+  it('replaces the deletion toast and restores only the latest product', async () => {
     const user = userEvent.setup()
     const firstItem = await saveItem()
     const secondItem = await saveItem({
       id: 'item-2',
       name: 'Chleb',
+      qty: 3,
+      unit: 'opak',
+      checked: true,
+      recurring: true,
+      createdAt: 123,
+    })
+    const thirdItem = await saveItem({
+      id: 'item-3',
+      name: 'Jajka',
+      qty: 2,
+      unit: 'szt',
+      recurring: true,
+      createdAt: 321,
     })
     render(<ItemList repository={repository} />)
     await screen.findByRole('checkbox', {
@@ -694,7 +710,7 @@ describe('ItemList', () => {
       screen.getByRole('button', { name: strings.deleteItem(firstItem.name) }),
     )
     expect(
-      await screen.findByText(strings.itemDeleted(firstItem.name)),
+      await screen.findByText(strings.itemDeletedMessage(firstItem.name)),
     ).toBeInTheDocument()
     await waitFor(() =>
       expect(
@@ -708,32 +724,167 @@ describe('ItemList', () => {
         name: strings.deleteItem(secondItem.name),
       }),
     )
+    await user.click(
+      screen.getByRole('button', {
+        name: strings.deleteItem(thirdItem.name),
+      }),
+    )
     expect(
-      await screen.findByText(strings.itemDeleted(secondItem.name)),
+      await screen.findByText(strings.itemDeletedMessage(thirdItem.name)),
     ).toBeInTheDocument()
     await waitFor(async () =>
       expect(await repository.getItems()).toMatchObject([
         { id: firstItem.id, deletedAt: expect.any(Number) },
         { id: secondItem.id, deletedAt: expect.any(Number) },
-      ]),
-    )
-    expect(screen.getAllByRole('button', { name: strings.undo })).toHaveLength(
-      2,
-    )
-
-    await user.click(screen.getAllByRole('button', { name: strings.undo })[0])
-    await waitFor(async () =>
-      expect(await repository.getItems()).toMatchObject([
-        { id: firstItem.id, deletedAt: null },
-        { id: secondItem.id, deletedAt: expect.any(Number) },
+        { id: thirdItem.id, deletedAt: expect.any(Number) },
       ]),
     )
     expect(
-      screen.queryByText(strings.itemDeleted(firstItem.name)),
+      screen.getAllByRole('heading', { name: strings.itemDeletedTitle }),
+    ).toHaveLength(1)
+    expect(
+      screen.queryByText(strings.itemDeletedMessage(firstItem.name)),
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText(strings.itemDeleted(secondItem.name)),
+      screen.queryByText(strings.itemDeletedMessage(secondItem.name)),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: strings.restoreItem }),
+    ).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: strings.restoreItem }))
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: firstItem.id, deletedAt: expect.any(Number) },
+        { id: secondItem.id, deletedAt: expect.any(Number) },
+        {
+          id: thirdItem.id,
+          name: thirdItem.name,
+          qty: thirdItem.qty,
+          unit: thirdItem.unit,
+          categoryId: thirdItem.categoryId,
+          checked: thirdItem.checked,
+          recurring: thirdItem.recurring,
+          createdAt: thirdItem.createdAt,
+          deletedAt: null,
+        },
+      ]),
+    )
+    await waitFor(() => {
+      expect(
+        screen.queryByText(strings.itemDeletedMessage(firstItem.name)),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByText(strings.itemDeletedMessage(thirdItem.name)),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('closes the deletion toast without restoring the product', async () => {
+    const user = userEvent.setup()
+    const item = await saveItem()
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: strings.deleteItem(item.name) }),
+    )
+    expect(
+      await screen.findByText(strings.itemDeletedMessage(item.name)),
     ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.closeNotification }),
+    )
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText(strings.itemDeletedMessage(item.name)),
+      ).not.toBeInTheDocument(),
+    )
+    await expect(repository.getItems()).resolves.toMatchObject([
+      { id: item.id, deletedAt: expect.any(Number) },
+    ])
+  })
+
+  it('keeps the toast available and reports an error when restore fails', async () => {
+    const user = userEvent.setup()
+    const item = await saveItem()
+    vi.spyOn(repository, 'bulkApply').mockRejectedValueOnce(
+      new Error('Try again later.'),
+    )
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: strings.deleteItem(item.name) }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: strings.restoreItem }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Try again later.',
+    )
+    expect(
+      screen.getByText(strings.itemDeletedMessage(item.name)),
+    ).toBeInTheDocument()
+    await expect(repository.getItems()).resolves.toMatchObject([
+      { id: item.id, deletedAt: expect.any(Number) },
+    ])
+
+    await user.click(screen.getByRole('button', { name: strings.restoreItem }))
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: item.id, deletedAt: null },
+      ]),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByText(strings.itemDeletedMessage(item.name)),
+      ).not.toBeInTheDocument(),
+    )
+  })
+
+  it('ignores repeated restore clicks while a restore is pending', async () => {
+    const user = userEvent.setup()
+    const item = await saveItem()
+    const originalBulkApply = repository.bulkApply.bind(repository)
+    let resolveRestore!: () => void
+    const restorePending = new Promise<void>((resolve) => {
+      resolveRestore = resolve
+    })
+    const bulkApply = vi
+      .spyOn(repository, 'bulkApply')
+      .mockImplementation(async (changes) => {
+        await restorePending
+        await originalBulkApply(changes)
+      })
+    render(<ItemList repository={repository} />)
+    await screen.findByRole('checkbox', {
+      name: strings.markAsBought(item.name),
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: strings.deleteItem(item.name) }),
+    )
+    const restoreButton = await screen.findByRole('button', {
+      name: strings.restoreItem,
+    })
+    fireEvent.click(restoreButton)
+    fireEvent.click(restoreButton)
+
+    expect(bulkApply).toHaveBeenCalledOnce()
+    resolveRestore()
+    await waitFor(async () =>
+      expect(await repository.getItems()).toMatchObject([
+        { id: item.id, deletedAt: null },
+      ]),
+    )
+    expect(bulkApply).toHaveBeenCalledOnce()
   })
 
   it('renders 100, 300 and 500 products without a limit', async () => {
@@ -780,7 +931,7 @@ describe('ItemList', () => {
       screen.getByRole('button', { name: strings.deleteItem(item.name) }),
     )
     expect(
-      await screen.findByText(strings.itemDeleted(item.name)),
+      await screen.findByText(strings.itemDeletedMessage(item.name)),
     ).toBeInTheDocument()
 
     await new Promise<void>((resolve) => {
@@ -788,7 +939,7 @@ describe('ItemList', () => {
     })
 
     expect(
-      screen.queryByText(strings.itemDeleted(item.name)),
+      screen.queryByText(strings.itemDeletedMessage(item.name)),
     ).not.toBeInTheDocument()
     await expect(repository.getItems()).resolves.toMatchObject([
       { id: item.id, deletedAt: expect.any(Number) },

@@ -16,6 +16,7 @@ import { ProductFormModal } from './ProductFormModal'
 import { useItems } from './hooks/useItems'
 
 type ItemFilter = 'all' | 'toBuy' | 'bought'
+const deletionToastDuration = 5000
 
 interface ItemListProps {
   repository?: ListRepository
@@ -33,6 +34,13 @@ interface UndoEntry {
   id: string
   message: string
   items: Item[]
+}
+
+interface DeletionUndoEntry {
+  id: string
+  item: Item
+  timerVersion: number
+  isExiting?: boolean
 }
 
 function updateItem(item: Item, changes: Partial<Item>): Item {
@@ -184,13 +192,34 @@ export function ItemList({ repository }: ItemListProps) {
   const [search, setSearch] = useState('')
   const [sortMode, setSortMode] = useState<ItemSortMode>('category')
   const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([])
+  const [deletionUndo, setDeletionUndo] = useState<DeletionUndoEntry | null>(
+    null,
+  )
+  const [deletionRestoreError, setDeletionRestoreError] = useState<
+    string | null
+  >(null)
+  const [restoringDeletionId, setRestoringDeletionId] = useState<string | null>(
+    null,
+  )
   const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const deletionTimer = useRef<{
+    id: string
+    timer: ReturnType<typeof setTimeout>
+  } | null>(null)
+  const deletionUndoRef = useRef<DeletionUndoEntry | null>(null)
+  const deletionSequence = useRef(0)
+  const latestDisplayedDeletionSequence = useRef(0)
+  const restoreLocks = useRef(new Set<string>())
   const closeEditSheet = useCallback(() => setEditingItem(null), [])
 
   useEffect(
     () => () => {
       undoTimers.current.forEach((timer) => clearTimeout(timer))
       undoTimers.current.clear()
+      if (deletionTimer.current) {
+        clearTimeout(deletionTimer.current.timer)
+        deletionTimer.current = null
+      }
     },
     [],
   )
@@ -221,6 +250,78 @@ export function ItemList({ repository }: ItemListProps) {
     )
   }
 
+  function setActiveDeletionUndo(entry: DeletionUndoEntry | null) {
+    deletionUndoRef.current = entry
+    setDeletionUndo(entry)
+    if (!entry) {
+      setDeletionRestoreError(null)
+    }
+  }
+
+  function clearDeletionTimer(expectedId?: string) {
+    const activeTimer = deletionTimer.current
+    if (!activeTimer || (expectedId && activeTimer.id !== expectedId)) {
+      return
+    }
+
+    clearTimeout(activeTimer.timer)
+    deletionTimer.current = null
+  }
+
+  function armDeletionTimer(
+    entry: DeletionUndoEntry,
+    duration = deletionToastDuration,
+  ) {
+    clearDeletionTimer()
+    deletionTimer.current = {
+      id: entry.id,
+      timer: setTimeout(() => {
+        dismissDeletionToast(entry)
+      }, duration),
+    }
+  }
+
+  function dismissDeletionToast(entry: DeletionUndoEntry) {
+    if (
+      deletionUndoRef.current?.id !== entry.id ||
+      deletionUndoRef.current.timerVersion !== entry.timerVersion ||
+      deletionUndoRef.current.isExiting
+    ) {
+      return
+    }
+
+    clearDeletionTimer(entry.id)
+    setActiveDeletionUndo({ ...entry, isExiting: true })
+    deletionTimer.current = {
+      id: entry.id,
+      timer: setTimeout(() => {
+        if (
+          deletionUndoRef.current?.id === entry.id &&
+          deletionUndoRef.current.isExiting
+        ) {
+          setActiveDeletionUndo(null)
+        }
+        clearDeletionTimer(entry.id)
+      }, 120),
+    }
+  }
+
+  function scheduleDeletionUndo(item: Item, sequence: number) {
+    if (sequence <= latestDisplayedDeletionSequence.current) {
+      return
+    }
+
+    latestDisplayedDeletionSequence.current = sequence
+    setDeletionRestoreError(null)
+    const entry: DeletionUndoEntry = {
+      id: crypto.randomUUID(),
+      item,
+      timerVersion: 0,
+    }
+    setActiveDeletionUndo(entry)
+    armDeletionTimer(entry)
+  }
+
   async function handleToggle(item: Item, checked: boolean): Promise<boolean> {
     try {
       await actions.upsertItem(updateItem(item, { checked }))
@@ -247,12 +348,53 @@ export function ItemList({ repository }: ItemListProps) {
   }
 
   async function handleDelete(item: Item) {
+    const sequence = ++deletionSequence.current
     try {
       await actions.softDeleteItem(item.id)
       setActionError(null)
-      scheduleUndo([item], strings.itemDeleted(item.name))
+      scheduleDeletionUndo(item, sequence)
     } catch (error: unknown) {
       setActionError(getErrorMessage(error, strings.itemDeleteFailed))
+    }
+  }
+
+  function closeDeletionToast(entry: DeletionUndoEntry) {
+    dismissDeletionToast(entry)
+  }
+
+  async function restoreDeletedItem(entry: DeletionUndoEntry) {
+    if (restoreLocks.current.has(entry.id)) {
+      return
+    }
+
+    restoreLocks.current.add(entry.id)
+    setRestoringDeletionId(entry.id)
+    clearDeletionTimer(entry.id)
+    try {
+      await actions.bulkApply({
+        items: [updateItem(entry.item, { deletedAt: null })],
+      })
+      setActionError(null)
+      setDeletionRestoreError(null)
+      if (deletionUndoRef.current?.id === entry.id) {
+        dismissDeletionToast(entry)
+      }
+    } catch (error: unknown) {
+      setDeletionRestoreError(getErrorMessage(error, strings.itemRestoreFailed))
+      const activeEntry = deletionUndoRef.current
+      if (activeEntry?.id === entry.id) {
+        const retryEntry = {
+          ...activeEntry,
+          timerVersion: activeEntry.timerVersion + 1,
+        }
+        setActiveDeletionUndo(retryEntry)
+        armDeletionTimer(retryEntry)
+      }
+    } finally {
+      restoreLocks.current.delete(entry.id)
+      setRestoringDeletionId((current) =>
+        current === entry.id ? null : current,
+      )
     }
   }
 
@@ -302,9 +444,7 @@ export function ItemList({ repository }: ItemListProps) {
   const allCategoryIds = groups.map((group) => group.categoryId)
   const allCategoriesCollapsed =
     allCategoryIds.length > 0 &&
-    allCategoryIds.every((categoryId) =>
-      collapsedCategoryIds.has(categoryId),
-    )
+    allCategoryIds.every((categoryId) => collapsedCategoryIds.has(categoryId))
 
   return (
     <section
@@ -360,6 +500,28 @@ export function ItemList({ repository }: ItemListProps) {
           )}
         </div>
       </div>
+      {deletionUndo && (
+        <Toast
+          durationMs={deletionToastDuration}
+          errorMessage={deletionRestoreError}
+          exiting={deletionUndo.isExiting}
+          floating
+          key={`${deletionUndo.id}-${deletionUndo.timerVersion}`}
+          message={strings.itemDeletedMessage(deletionUndo.item.name)}
+          onClose={() => closeDeletionToast(deletionUndo)}
+          onUndo={() => void restoreDeletedItem(deletionUndo)}
+          title={strings.itemDeletedTitle}
+          closeDisabled={
+            restoringDeletionId === deletionUndo.id || deletionUndo.isExiting
+          }
+          undoDisabled={
+            restoringDeletionId === deletionUndo.id || deletionUndo.isExiting
+          }
+          progressPaused={
+            restoringDeletionId === deletionUndo.id || deletionUndo.isExiting
+          }
+        />
+      )}
       {undoEntries.length > 0 && (
         <div className="mb-3 space-y-2">
           {undoEntries.map((entry) => (

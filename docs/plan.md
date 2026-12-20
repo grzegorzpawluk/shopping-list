@@ -84,7 +84,7 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 ## 5. Strategia testów
 
 - **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw, wykrywanie duplikatów, sumowanie i przeliczanie jednostek. Testy sortowania obejmują kategorię z nazwami rosnąco, cztery kierunki globalnego sortowania po nazwie/czasie niezależnie od kategorii i pozycję kupionych produktów na końcu.
-- **Komponentowe (RTL):** dodanie produktu, odznaczenie, dialog resetu z cofnięciem.
+- **Komponentowe (RTL):** dodanie produktu, odznaczenie, dialog resetu z cofnięciem, pojedynczy Toast cofania usunięcia (zastępowanie, X, timeout, zachowanie danych oraz szybkie przywracanie).
 - **Regresja UI:** globalne i pojedyncze zwijanie kategorii, zawsze widoczne pola dodawania, sukces/błąd edycji, wielokrotne dodawanie i edycja.
 - **Obciążenie:** renderowanie i stabilność zapisów dla 100, 300 i 500 produktów.
 - **Ręczne na telefonie:** checklista z `tasks.md` (offline, instalacja, klawiatura mobilna).
@@ -108,6 +108,7 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - Sortowanie realizuje czysta funkcja `sortItems`: domyślny tryb kategorii zachowuje kolejność kategorii i sortuje produkty wewnątrz każdej z nich po nazwie rosnąco. Tryby nazwy i czasu sortują jedną globalną listę produktów niezależnie od kategorii, rosnąco lub malejąco. Dla sortowania nazwy/czasu UI ukrywa nagłówki kategorii. Produkty kupione pozostają na końcu listy globalnej lub swojej grupy w trybie kategorii; wybrany kierunek obowiązuje osobno wśród kupionych i niekupionych.
 - Widok listy musi dobierać prezentację do trybu sortowania: kategorie grupują tylko produkty w trybie kategorii, natomiast dla nazwy i czasu renderowane są pojedyncze, płaskie listy bez sekcji kategorii. Filtry i wyszukiwanie stosują się przed wyświetleniem wyników w każdym z widoków.
 - Wspólne komponenty `Button`, `Dialog`, `Sheet`, `ModalSurface` i `Toast` stanowią podstawę spójnych kształtów, focusów i stanów.
+- Toast cofania usunięcia korzysta ze wspólnego komponentu `Toast`, ale jest renderowany jako jeden stały overlay nad listą i modalami, z odstępem od safe area. Stan wskazuje dokładny usunięty rekord; nowe udane usunięcie zastępuje go, a jeden timer jest anulowany przy zamknięciu, przywracaniu, zastąpieniu i odmontowaniu. Subtelne animacje pojawienia/zniknięcia respektują `prefers-reduced-motion`; pasek postępu pozostaje czytelnym wskaźnikiem upływu czasu. Toasty cofania resetu i scalania zachowują dotychczasowe zachowanie.
 - Arkusze i dialogi mają ograniczoną wysokość viewportu, obsługiwać przewijanie pionowe i safe area.
 - Preferencje jasnego/ciemnego motywu są zachowane bez wprowadzania osobnych wariantów layoutu.
 

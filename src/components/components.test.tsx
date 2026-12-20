@@ -33,6 +33,42 @@ describe('shared UI components', () => {
     expect(onUndo).toHaveBeenCalledOnce()
   })
 
+  it('renders the floating undo toast controls and countdown', () => {
+    const onUndo = vi.fn()
+    const onClose = vi.fn()
+
+    render(
+      <Toast
+        durationMs={5000}
+        floating
+        message="„Mleko” usunięto z listy."
+        onClose={onClose}
+        onUndo={onUndo}
+        title="Produkt usunięty"
+      />,
+    )
+
+    expect(
+      screen.getByRole('heading', { name: 'Produkt usunięty' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('„Mleko” usunięto z listy.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Przywróć' })).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Zamknij powiadomienie' }),
+    ).toBeVisible()
+    expect(screen.getByRole('status').parentElement).toHaveClass('fixed')
+    expect(
+      screen.getByRole('status').querySelector('[aria-hidden="true"]'),
+    ).toHaveClass('animate-[toast-progress_linear_forwards]')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Przywróć' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Zamknij powiadomienie' }),
+    )
+    expect(onUndo).toHaveBeenCalledOnce()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('supports closing only through X when backdrop and Escape are disabled', () => {
     const onClose = vi.fn()
 
