@@ -61,13 +61,15 @@ afterEach(async () => {
 })
 
 describe('CreateItemModal', () => {
-  it('uses product-specific names and disables autocomplete for every field', async () => {
+  it('uses product-specific names and search inputs to reduce autofill suggestions', async () => {
     const user = userEvent.setup()
     render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
-    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
-    const quantityInput = screen.getByRole('spinbutton', {
+    const nameInput = screen.getByRole('searchbox', {
+      name: strings.itemName,
+    })
+    const quantityInput = screen.getByRole('searchbox', {
       name: strings.quantity,
     })
     const unitSelect = screen.getByRole('combobox', { name: strings.unit })
@@ -78,18 +80,18 @@ describe('CreateItemModal', () => {
       name: strings.recurring,
     })
     const form = nameInput.closest('form')
-    const fields = [
-      nameInput,
-      quantityInput,
-      unitSelect,
-      categorySelect,
-      recurringCheckbox,
-    ]
 
-    expect(form).toHaveAttribute('autocomplete', 'off')
-    fields.forEach((field) => {
-      expect(field).toHaveAttribute('autocomplete', 'off')
-    })
+    expect(form).not.toHaveAttribute('autocomplete', 'off')
+    expect(nameInput).toHaveAttribute('type', 'search')
+    expect(nameInput).toHaveAttribute('enterkeyhint', 'done')
+    expect(nameInput).toHaveAttribute('autocapitalize', 'sentences')
+    expect(quantityInput).toHaveAttribute('type', 'search')
+    expect(quantityInput).toHaveAttribute('inputmode', 'decimal')
+    expect(quantityInput).toHaveAttribute('enterkeyhint', 'done')
+    expect(quantityInput).toHaveAttribute('autocapitalize', 'sentences')
+    expect(unitSelect).not.toHaveAttribute('autocomplete', 'off')
+    expect(categorySelect).not.toHaveAttribute('autocomplete', 'off')
+    expect(recurringCheckbox).not.toHaveAttribute('autocomplete', 'off')
     expect(nameInput).toHaveAttribute('name', 'productName')
     expect(quantityInput).toHaveAttribute('name', 'productQuantity')
     expect(unitSelect).toHaveAttribute('name', 'productUnit')
@@ -105,7 +107,7 @@ describe('CreateItemModal', () => {
     await openAddDialog(user)
 
     await user.type(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
       'Mleko',
     )
     await user.click(screen.getByRole('button', { name: strings.saveItem }))
@@ -114,7 +116,7 @@ describe('CreateItemModal', () => {
       'Nie udało się zapisać produktu.',
     )
     expect(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
     ).toHaveValue('Mleko')
     expect(
       screen.getByRole('dialog', { name: strings.addItemTitle }),
@@ -127,7 +129,7 @@ describe('CreateItemModal', () => {
     await openAddDialog(user)
 
     await user.type(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
       'Niezapisany',
     )
     const closeButtons = screen.getAllByRole('button', {
@@ -165,7 +167,9 @@ describe('CreateItemModal', () => {
     render(<CreateItemModal repository={repository} />)
     await openAddDialog(user)
 
-    const nameInput = screen.getByRole('textbox', { name: 'Nazwa produktu' })
+    const nameInput = screen.getByRole('searchbox', {
+      name: 'Nazwa produktu',
+    })
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Zapisz' })).toBeEnabled(),
     )
@@ -211,7 +215,7 @@ describe('CreateItemModal', () => {
     expect(recurringCheckbox).toBeVisible()
     await user.click(recurringCheckbox)
     await user.type(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
       'Chleb{Enter}',
     )
 
@@ -223,7 +227,7 @@ describe('CreateItemModal', () => {
     expect(recurringCheckbox).toBeChecked()
 
     await user.type(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
       'Mleko{Enter}',
     )
     await waitFor(async () => {
@@ -244,10 +248,10 @@ describe('CreateItemModal', () => {
       expect(screen.getByRole('button', { name: 'Zapisz' })).toBeEnabled(),
     )
 
-    await user.clear(screen.getByRole('spinbutton', { name: 'Ilość' }))
-    await user.type(screen.getByRole('spinbutton', { name: 'Ilość' }), '0')
+    await user.clear(screen.getByRole('searchbox', { name: 'Ilość' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Ilość' }), '0')
     await user.type(
-      screen.getByRole('textbox', { name: 'Nazwa produktu' }),
+      screen.getByRole('searchbox', { name: 'Nazwa produktu' }),
       'Mąka{Enter}',
     )
 
@@ -265,8 +269,8 @@ describe('CreateItemModal', () => {
       expect(screen.getByRole('button', { name: 'Zapisz' })).toBeEnabled(),
     )
 
-    await user.clear(screen.getByRole('spinbutton', { name: 'Ilość' }))
-    await user.type(screen.getByRole('spinbutton', { name: 'Ilość' }), '2.5')
+    await user.clear(screen.getByRole('searchbox', { name: 'Ilość' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Ilość' }), '2.5')
     await user.selectOptions(screen.getByLabelText('Jednostka'), 'kg')
 
     const categories = await repository.getCategories()
@@ -282,7 +286,7 @@ describe('CreateItemModal', () => {
     )
 
     await user.type(
-      screen.getByRole('textbox', { name: 'Nazwa produktu' }),
+      screen.getByRole('searchbox', { name: 'Nazwa produktu' }),
       'Ser{Enter}',
     )
 
@@ -305,14 +309,14 @@ describe('CreateItemModal', () => {
         screen.getByRole('button', { name: strings.saveItem }),
       ).toBeEnabled(),
     )
-    await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
+    await user.clear(screen.getByRole('searchbox', { name: strings.quantity }))
     await user.type(
-      screen.getByRole('spinbutton', { name: strings.quantity }),
+      screen.getByRole('searchbox', { name: strings.quantity }),
       '2',
     )
     await user.selectOptions(screen.getByLabelText(strings.unit), 'l')
     await user.type(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
       ' mleko  {Enter}',
     )
 
@@ -355,7 +359,7 @@ describe('CreateItemModal', () => {
     )
     await user.selectOptions(screen.getByLabelText(strings.unit), 'szt')
     await user.type(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
       'mleko{Enter}',
     )
 
@@ -391,14 +395,14 @@ describe('CreateItemModal', () => {
         screen.getByRole('button', { name: strings.saveItem }),
       ).toBeEnabled(),
     )
-    await user.clear(screen.getByRole('spinbutton', { name: strings.quantity }))
+    await user.clear(screen.getByRole('searchbox', { name: strings.quantity }))
     await user.type(
-      screen.getByRole('spinbutton', { name: strings.quantity }),
+      screen.getByRole('searchbox', { name: strings.quantity }),
       '500',
     )
     await user.selectOptions(screen.getByLabelText(strings.unit), 'g')
     await user.type(
-      screen.getByRole('textbox', { name: strings.itemName }),
+      screen.getByRole('searchbox', { name: strings.itemName }),
       'Mleko{Enter}',
     )
 
@@ -427,7 +431,9 @@ describe('CreateItemModal', () => {
       ).toBeEnabled(),
     )
     await user.selectOptions(screen.getByLabelText(strings.unit), existing.unit)
-    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    const nameInput = screen.getByRole('searchbox', {
+      name: strings.itemName,
+    })
     await user.type(nameInput, 'mleko{Enter}')
 
     expect(

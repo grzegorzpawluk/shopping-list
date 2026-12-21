@@ -100,12 +100,10 @@ export function ProductFormModal({
   )
   const selectedCategory =
     mode === 'edit'
-      ? categoryOptions.find(
+      ? categoryOptions.find((category) => category.id === selectedCategoryId)
+      : (categoryOptions.find(
           (category) => category.id === selectedCategoryId,
-        )
-      : categoryOptions.find(
-          (category) => category.id === selectedCategoryId,
-        ) ?? defaultCategory
+        ) ?? defaultCategory)
   const categoriesUnavailable =
     categories.hasError ||
     (!categories.isLoading && categoryOptions.length === 0)
@@ -211,9 +209,7 @@ export function ProductFormModal({
 
     if (
       mode === 'edit' &&
-      !categoryOptions.some(
-        (category) => category.id === selectedCategory.id,
-      )
+      !categoryOptions.some((category) => category.id === selectedCategory.id)
     ) {
       setError(strings.categoriesUnavailable)
       return
@@ -378,7 +374,6 @@ export function ProductFormModal({
         aria-label={
           mode === 'create' ? strings.addItemForm : strings.editItemTitle('')
         }
-        autoComplete="off"
         className="flex min-h-0 max-h-[inherit] flex-1 flex-col"
         onSubmit={handleSubmit}
       >
@@ -392,7 +387,10 @@ export function ProductFormModal({
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-          <label className="block text-sm font-medium" htmlFor="product-form-name">
+          <label
+            className="block text-sm font-medium"
+            htmlFor="product-form-name"
+          >
             {strings.itemName}
             <input
               aria-describedby={
@@ -402,7 +400,6 @@ export function ProductFormModal({
               }
               aria-invalid={error === strings.itemNameRequired}
               aria-required="true"
-              autoComplete="off"
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
               data-autofocus="true"
               id="product-form-name"
@@ -415,19 +412,24 @@ export function ProductFormModal({
                 mode === 'create' ? strings.addItemPlaceholder : undefined
               }
               ref={nameInputRef}
+              type="search"
+              enterKeyHint="done"
+              autoCapitalize="sentences"
               value={name}
             />
           </label>
 
           <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
-            <label className="text-sm font-medium" htmlFor="product-form-quantity">
+            <label
+              className="text-sm font-medium"
+              htmlFor="product-form-quantity"
+            >
               {strings.quantity}
               <input
                 aria-describedby={
                   error === strings.quantityInvalid ? errorId : undefined
                 }
                 aria-invalid={error === strings.quantityInvalid}
-                autoComplete="off"
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
                 id="product-form-quantity"
                 inputMode="decimal"
@@ -437,7 +439,9 @@ export function ProductFormModal({
                   setError(null)
                 }}
                 step="any"
-                type="number"
+                type="search"
+                enterKeyHint="done"
+                autoCapitalize="sentences"
                 value={quantity}
               />
             </label>
@@ -445,7 +449,6 @@ export function ProductFormModal({
             <label className="text-sm font-medium" htmlFor="product-form-unit">
               {strings.unit}
               <select
-                autoComplete="off"
                 className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
                 id="product-form-unit"
                 name="productUnit"
@@ -475,7 +478,6 @@ export function ProductFormModal({
           >
             {strings.category}
             <select
-              autoComplete="off"
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
               disabled={categories.isLoading || categoriesUnavailable}
               id="product-form-category"
@@ -496,7 +498,6 @@ export function ProductFormModal({
 
           <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-medium">
             <input
-              autoComplete="off"
               checked={recurring}
               className="size-5 accent-blue-700"
               name="productRecurring"
@@ -527,7 +528,9 @@ export function ProductFormModal({
               incoming={pendingDuplicate.incoming}
               isSaving={isSaving}
               mergeLabel={
-                mode === 'create' ? strings.addToExisting : strings.mergeProducts
+                mode === 'create'
+                  ? strings.addToExisting
+                  : strings.mergeProducts
               }
               mergeResult={mergeResult}
               onCancel={() => setPendingDuplicate(null)}
@@ -543,11 +546,7 @@ export function ProductFormModal({
         </div>
 
         <footer className="mt-3 flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 pt-3 pb-[env(safe-area-inset-bottom)] dark:border-slate-700">
-          <Button
-            aria-busy={isSaving}
-            disabled={!canSubmit}
-            type="submit"
-          >
+          <Button aria-busy={isSaving} disabled={!canSubmit} type="submit">
             {strings.saveItem}
           </Button>
           <Button onClick={onClose} type="button" variant="secondary">

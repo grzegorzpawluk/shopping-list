@@ -48,7 +48,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
 - [x] **T-15a** Stabilność formularzy i stanów zapisów: globalne zwijanie kategorii, stałe pola dodawania, modal edycji dopasowany do klawiatury, retry błędnej inicjalizacji Dexie i testy regresji 100/300/500 produktów.
 - [x] **T-15b** Wspólny formularz produktu: jeden `ProductFormModal` dla trybów `create` i `edit`; inicjalizacja, duplikaty i zapis przez repozytorium pozostają bez utraty danych po błędzie; przyciski `Zapisz` i `Zamknij` tworzą stały dolny rząd z przewijaniem pól niezależnym od przycisków i zgodnością z klawiaturą ekranową. Testy: tworzenie, edycja, przejście między produktami, błąd/sukces zapisu, Zamknij, brak podwójnego zapisu i regresja offline. FR-1, FR-2, FR-18.
-      Dodano ograniczenie autouzupełniania formularza produktu (`form` i pola: `autoComplete="off"`; jednoznaczne `name`) oraz przewijanie aktywnego pola przy zmianie `Visual Viewport`. Pasek Android/przeglądarki pozostaje częściowo poza kontrolą strony.
+      Pole nazwy używa `type="search"`, `enterKeyHint="done"` i `autoCapitalize="sentences"`; pole ilości używa `type="search"` z `inputMode="decimal"`. Pola mają jednoznaczne atrybuty `name`, bez `autoComplete="off"`. Formularz przewija aktywne pole przy zmianie `Visual Viewport`; pasek Android/przeglądarki pozostaje częściowo poza kontrolą strony.
 
 ## Faza 2 — PWA i wdrożenie
 

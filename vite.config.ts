@@ -5,6 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   base: '/',
+  server: {
+        host: true,               // Allow external access (needed for Docker)
+        strictPort: true,         // Fail if port is already in use
+        port: 5173,
+        origin: `http://localhost:5173`,
+  },
   plugins: [
     react(),
     tailwindcss(),

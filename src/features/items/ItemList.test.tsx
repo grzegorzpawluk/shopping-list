@@ -477,7 +477,9 @@ describe('ItemList', () => {
       screen.getByRole('button', { name: strings.editItem(item.name) }),
     )
 
-    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    const nameInput = screen.getByRole('searchbox', {
+      name: strings.itemName,
+    })
     const saveButton = screen.getByRole('button', { name: strings.saveItem })
     await user.clear(nameInput)
     await user.click(saveButton)
@@ -486,7 +488,7 @@ describe('ItemList', () => {
     )
 
     await user.type(nameInput, 'Jogurt')
-    const quantityInput = screen.getByRole('spinbutton', {
+    const quantityInput = screen.getByRole('searchbox', {
       name: strings.quantity,
     })
     await user.clear(quantityInput)
@@ -532,7 +534,9 @@ describe('ItemList', () => {
       screen.getByRole('button', { name: strings.editItem(first.name) }),
     )
 
-    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    const nameInput = screen.getByRole('searchbox', {
+      name: strings.itemName,
+    })
     await user.clear(nameInput)
     await user.type(nameInput, 'Niezapisane')
     const closeButtons = screen.getAllByRole('button', {
@@ -557,9 +561,9 @@ describe('ItemList', () => {
     await user.click(
       screen.getByRole('button', { name: strings.editItem(second.name) }),
     )
-    expect(screen.getByRole('textbox', { name: strings.itemName })).toHaveValue(
-      'Chleb',
-    )
+    expect(
+      screen.getByRole('searchbox', { name: strings.itemName }),
+    ).toHaveValue('Chleb')
   })
 
   it('merges an edited name into a purchased duplicate and can undo the merge', async () => {
@@ -585,7 +589,9 @@ describe('ItemList', () => {
       screen.getByRole('button', { name: strings.editItem(edited.name) }),
     )
 
-    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    const nameInput = screen.getByRole('searchbox', {
+      name: strings.itemName,
+    })
     await user.clear(nameInput)
     await user.type(nameInput, 'mleko')
     await user.click(screen.getByRole('button', { name: strings.saveItem }))
@@ -650,7 +656,9 @@ describe('ItemList', () => {
     await user.click(
       screen.getByRole('button', { name: strings.editItem(edited.name) }),
     )
-    const nameInput = screen.getByRole('textbox', { name: strings.itemName })
+    const nameInput = screen.getByRole('searchbox', {
+      name: strings.itemName,
+    })
     await user.clear(nameInput)
     await user.type(nameInput, 'mleko')
     await user.click(screen.getByRole('button', { name: strings.saveItem }))
@@ -741,7 +749,9 @@ describe('ItemList', () => {
     expect(
       screen
         .getAllByRole('heading', { name: strings.itemDeletedTitle })
-        .map((heading) => heading.parentElement?.nextElementSibling?.textContent),
+        .map(
+          (heading) => heading.parentElement?.nextElementSibling?.textContent,
+        ),
     ).toEqual([
       strings.itemDeletedMessage(secondItem.name),
       strings.itemDeletedMessage(thirdItem.name),
@@ -813,12 +823,12 @@ describe('ItemList', () => {
     expect(savedItems.find(({ id }) => id === firstItem.id)?.deletedAt).toEqual(
       expect.any(Number),
     )
-    expect(savedItems.find(({ id }) => id === secondItem.id)?.deletedAt).toEqual(
-      expect.any(Number),
-    )
-    expect(savedItems.find(({ id }) => id === fourthItem.id)?.deletedAt).toEqual(
-      expect.any(Number),
-    )
+    expect(
+      savedItems.find(({ id }) => id === secondItem.id)?.deletedAt,
+    ).toEqual(expect.any(Number))
+    expect(
+      savedItems.find(({ id }) => id === fourthItem.id)?.deletedAt,
+    ).toEqual(expect.any(Number))
   })
 
   it('closes the deletion toast without restoring the product', async () => {
