@@ -55,7 +55,7 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 - [x] **T-16** `vite-plugin-pwa`: manifest, ikony (192/512 + maskable), service worker, prompt aktualizacji. FR-13.
 - [x] **T-16a** Aktualizacja faviconu: zestaw oparty na dotychczasowej ikonie PWA (`public/pwa-192x192.png`), formaty ICO/SVG/PNG i 180 px dla iOS, podłączenie w `index.html`, precache przez `includeAssets`, bez zmian wyglądu i konfiguracji ikon instalacyjnych. FR-13.
 - [x] **T-17** Deploy na Cloudflare Pages (lub Netlify) z GitHuba.
-- [ ] **T-18** Test na telefonie: instalacja na ekranie głównym, tryb samolotowy, Lighthouse PWA. **Checklista ręczna:** dodaj/odznacz/reset offline; po odświeżeniu dane są; eksport działa.
+- [x] **T-18** Test na telefonie: instalacja na ekranie głównym, tryb samolotowy, Lighthouse PWA. **Checklista ręczna:** dodaj/odznacz/reset offline; po odświeżeniu dane są; eksport działa.
 - [ ] **T-19** ✋ Tydzień realnego użytkowania → spisz uwagi do ewentualnej Fazy 3.
 
 ## Faza 3 — Dopieszczenie (opcjonalnie)
@@ -65,13 +65,17 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ## Faza 4 — Synchronizacja
 
-- [ ] **T-30** Konfiguracja Firebase: projekt (plan Spark), aplikacja webowa, włączone Auth (Google) i Firestore, `.env.local`, Firebase Emulator Suite lokalnie.
-- [ ] **T-31** Logowanie przez Google: hook `useAuth`, ekran „Zaloguj", wylogowanie. Aplikacja nadal działa bez logowania. FR-14.
-- [ ] **T-32** Gospodarstwo: utworzenie, kod zaproszenia, dołączenie drugą osobą. FR-15.
-- [ ] **T-33** 🔍 Reguły bezpieczeństwa Firestore + testy w emulatorze (obca osoba nie czyta ani nie zapisuje).
-- [ ] **T-34** `FirestoreRepository` zgodny z `ListRepository`, persystencja offline, wybór repozytorium zależnie od stanu logowania. FR-16.
-- [ ] **T-35** 🔍 Migracja listy lokalnej do gospodarstwa (merge po `id` oraz po znormalizowanej nazwie wg FR-1a, z sumowaniem ilości). FR-17.
-- [ ] **T-36** Test na dwóch urządzeniach: zmiana A→B ≤ 3 s; edycja offline na A synchronizuje się po powrocie sieci; reset miesiąca widoczny u obojga.
+- [ ] **T-30** Konfiguracja Firebase: projekt (plan Spark), aplikacja webowa, włączone Auth (Google) i Firestore, `.env.local`, Firebase Emulator Suite lokalnie. Nie konfigurować rzeczywistego środowiska jako część zadań dokumentacyjnych.
+- [ ] **T-31** Logowanie przez Google i allowlista: hook `useAuth`, ekran „Zaloguj", wylogowanie, sprawdzenie `email_verified` i dokładnego dopasowania do dwóch adresów w jednym centralnym miejscu konfiguracji (bez fikcyjnych adresów). Aplikacja musi nadal działać w trybie lokalnym bez logowania. FR-14.
+- [ ] **T-31a** Weryfikacja uprawnień i blokada UI: konto spoza allowlisty lub z niezweryfikowanym e-mailem zostaje wylogowane z czytelnym komunikatem; nie uruchamia `FirestoreRepository`, nie może zostać członkiem gospodarstwa ani zobaczyć danych współdzielonych.
+- [ ] **T-32** Gospodarstwo: utworzenie, kod zaproszenia, dołączenie drugą osobą; obsłużyć członkostwo tylko dla osób uprawnionych allowlistą i zweryfikowanego adresu. FR-15.
+- [ ] **T-33** 🔍 Reguły bezpieczeństwa Firestore: domyślnie deny, wymagane uwierzytelnienie, `email_verified`, dokładna allowlista i członkostwo w gospodarstwie; ograniczenie odczytu i zapisu do własnego gospodarstwa. FR-14, FR-15.
+- [ ] **T-33a** 🔍 Testy Security Rules w Emulator Suite: dozwolone konto; konto spoza allowlisty; niezweryfikowany adres; obce gospodarstwo; odczyt i zapis bez uwierzytelnienia; próby obejścia i zapisów do cudzych dokumentów.
+- [ ] **T-34** `FirestoreRepository` zgodny z `ListRepository`, persystencja offline i automatyczny wybór aktywnego repozytorium: Dexie dla niezalogowanego, Firestore dla zalogowanego i uprawnionego. Brak osobnego przełącznika trybu i jednoczesnego zapisu. FR-16.
+- [ ] **T-34a** Bezpieczne przełączanie i cache: obsługa oczekujących operacji, błędów i braku internetu; ostrzeżenie zamiast utraty lub ukrycia niezsynchronizowanych zmian; wylogowanie przywraca Dexie i lokalną listę bez kopiowania Firestore do Dexie. Izolować dane i cache Firestore tak, aby po zmianie konta nie było widoczne dane poprzedniego użytkownika lub gospodarstwa. Zachować offline w obu trybach i przetestować wylogowanie oraz ponowne logowanie.
+- [ ] **T-35** 🔍 Migracja listy lokalnej do gospodarstwa tylko po świadomej zgodzie: podgląd zakresu i potwierdzenie, merge po `id` oraz po znormalizowanej nazwie wg FR-1a, z sumowaniem ilości i zachowaniem danych źródłowych przy błędzie. FR-17.
+- [ ] **T-36** Test na dwóch urządzeniach: zmiana A→B ≤ 3 s; edycja offline na A synchronizuje się po powrocie sieci; reset miesiąca widoczny u obojga; brak utraty lub przypadkowego ujawnienia danych po wylogowaniu i ponownym zalogowaniu.
+- [ ] **T-36a** Ocena dodatkowego blokowania Firebase Authentication: sprawdzić wymagania Firebase Authentication with Identity Platform, koszty i wsparcie funkcji `beforeUserCreated` oraz `beforeUserSignedIn`; rozróżnić blokowanie danych Firestore od blokowania utworzenia/logowania konta i zarekomendować wdrożenie opcjonalne lub nie.
 - [ ] **T-37** Wdrożenie: zmienne `VITE_FIREBASE_*` w hostingu, autoryzowana domena w Firebase Auth, zaproszenie żony.
 
 ## Faza 5 — Utrzymanie

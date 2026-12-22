@@ -1,6 +1,6 @@
 # Specyfikacja: Lista zakupów (SDD)
 
-Plik: `docs/spec.md` · Status: v1.1 · Odpowiada na pytanie **CO** budujemy.
+Plik: `docs/spec.md` · Status: v1.2 · Odpowiada na pytanie **CO** budujemy.
 
 ## 1. Cel
 
@@ -45,10 +45,10 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 | FR-18 | Stabilne operacje zapisów: każda operacja kończy stan zapisywania po sukcesie lub błędzie, blokuje wielokrotne wywołanie i nie zamyka formularza przed potwierdzonym sukcesem | M |
 | FR-12 | Autouzupełnianie nazw z historii dodanych produktów (z auto-przypisaniem ostatniej kategorii/jednostki); podpowiedź wskazuje istniejący produkt zamiast tworzyć duplikat                                                                                                                                                                                | N   |
 | FR-13 | Działanie offline, instalacja jako PWA                                                                                                                                                                                                                                                                                                                  | M   |
-| FR-14 | Logowanie przez Google                                                                                                                                                                                                                                                                                                                                  | S   |
-| FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków)                                                                                                                                                                                                                                                                       | S   |
-| FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany                                                                                                                                                                                                                                                            | S   |
-| FR-17 | Migracja istniejącej listy lokalnej do gospodarstwa przy pierwszym logowaniu (scalanie duplikatów wg FR-1a)                                                                                                                                                                                                                                             | S   |
+| FR-14 | Logowanie przez Google; użytkownik niezalogowany korzysta z lokalnego `DexieRepository`, a zalogowany i uprawniony z `FirestoreRepository`                                                                                                                                                                                                               | S   |
+| FR-15 | Wspólne „gospodarstwo": utworzenie, dołączenie przez kod zaproszenia (6–8 znaków), wyłącznie dla użytkowników z allowlisty i zweryfikowanego adresu e-mail                                                                                                                                                                                         | S   |
+| FR-16 | Zmiany synchronizują się między urządzeniami w czasie rzeczywistym; offline kolejkuje zmiany, przy czym Dexie i Firestore nigdy nie zapisują jednocześnie                                                                                                                                                                                               | S   |
+| FR-17 | Świadoma migracja istniejącej listy lokalnej do gospodarstwa po zgodzie użytkownika (scalanie duplikatów wg FR-1a); bez automatycznej migracji i bez kopiowania Firestore do Dexie po wylogowaniu                                                                                                                                                | S   |
 
 ## 6. Kryteria akceptacji (kluczowe)
 
@@ -84,6 +84,24 @@ Priorytet: **M** = MVP, **S** = sync, **N** = nice to have.
 - **FR-11:** Import niepoprawnego pliku nie modyfikuje danych i pokazuje błąd. Import pyta: zastąp / scal. W trybie scalania produkty o tej samej znormalizowanej nazwie są łączone wg FR-1a (bez dialogu).
 - **FR-13:** Aplikację można zainstalować jako PWA na podstawie manifestu z ikonami 192×192, 512×512 i maskable. Favicon jest wizualnie zgodny z ikoną PWA: biały koszyk na niebieskim tle `#1d4ed8`, bez dodatkowej identyfikacji. Zestaw znajduje się w `public/`: `favicon.ico`, `favicon.svg`, `favicon-16x16.png`, `favicon-32x32.png` i `apple-touch-icon.png` (180×180). Grafika źródłowa to `public/pwa-192x192.png`. W `index.html` zasoby są podłączone przez `%BASE_URL%` i parametry wersji. Manifest nadal wskazuje osobne ikony instalacyjne 192×192, 512×512 i maskable. Pliki faviconów są wpisane do `includeAssets`, więc precache'uje je service worker. Nowa wersja jest pobierana wraz z aktualizacją precache i może wymagać ponownego odświeżenia oraz decyzji o aktualizacji PWA; cache faviconu jest kontrolowany przez przeglądarkę i nie należy go kasować globalnie. Po pierwszym załadowaniu aplikacja uruchamia się offline; aktualizacja service workera jest proponowana użytkownikowi. Lighthouse PWA bez błędów krytycznych.
 - **FR-16:** Zmiana na urządzeniu A pojawia się na B w ≤ 3 s online; zmiany offline synchronizują się po odzyskaniu sieci.
+- **FR-14:**
+  - Nie zalogowany użytkownik zawsze działa na `DexieRepository`, bez wymagania połączenia z Firebase.
+  - Zalogowany użytkownik przechodzi na `FirestoreRepository` dopiero po potwierdzeniu zarówno zweryfikowanego adresu e-mail, jak i dokładnego dopasowania do allowlisty.
+  - Konto spoza allowlisty zostaje natychmiast wylogowane, pokazuje czytelny komunikat o braku dostępu i nie może uruchomić repozytorium Firestore ani zobaczyć danych gospodarstwa.
+  - Wylogowanie natychmiast przywraca tryb Dexie i lokalną listę. Dane gospodarstwa nie są kopiowane do Dexie, a dane Firestore pozostają po wylogowaniu w chmurze i bezpiecznym cache przeglądarki.
+- **FR-15 i zabezpieczenie Firebase:**
+  - Dostęp do trybu współdzielonego jest ograniczony do dokładnie dwóch adresów e-mail właściciela i jego żony. Adresy są skonfigurowane w jednym centralnym miejscu w aplikacji, z pustymi miejscami do uzupełnienia podczas konfiguracji, bez fikcyjnych adresów.
+  - Dozwolone jest tylko dokładne dopasowanie adresu e-mail; domena sama w sobie nie nadaje uprawnień. Pole `email_verified` musi być prawdą.
+  - Uprawniony użytkownik może być członkiem gospodarstwa tylko po potwierdzonym członkostwie w jego modelu danych.
+  - Zapisy w Firestore są dozwolone tylko dla uwierzytelnionego, zweryfikowanego użytkownika z e-mailem z allowlisty i odpowiednim członkostwem w gospodarstwie. Domyślnie odmówione są przypadki, których uprawnień nie da się jednoznacznie potwierdzić.
+- **FR-16 i przełączanie repozytoriów:**
+  - Nie ma osobnego przełącznika trybu lokalnego i współdzielonego; wybór wynika wyłącznie ze stanu uwierzytelnienia i uprawnień.
+  - Przełączenie musi być atomowe z perspektywy UI: oczekujące operacje, błędy zapisu i brak internetu nie mogą skutkować utratą danych ani ukryciem niezsynchronizowanych zmian bez ostrzeżenia.
+  - Firestore zachowuje mechanizmy offline i kolejkuje zmiany; Dexie zachowuje tryb lokalny offline. Cache i dane jednego gospodarstwa nie mogą być prezentowane po zalogowaniu się innego użytkownika lub innego gospodarstwa.
+- **FR-17:**
+  - Po zalogowaniu i potwierdzeniu uprawnień użytkownik może świadomie wybrać przeniesienie lokalnej listy Dexie do gospodarstwa.
+  - Migracja nie jest wykonywana automatycznie. Przed wykonaniem aplikacja pokazuje zakres danych i potwierdzenie.
+  - Migracja zachowuje soft delete, scalanie po `id` i znormalizowanej nazwie oraz sumowanie zgodne z FR-1a. Błędna lub niepotwierdzona operacja nie usuwa danych źródłowych.
 
 ## 7. Model danych
 
@@ -170,13 +188,19 @@ Przeliczanie jednostek: tylko g↔kg (×1000) i ml↔l (×1000). Pozostałe pary
 ## 10. Projekt synchronizacji (faza S)
 
 - **Backend:** Firebase plan Spark (darmowy): Auth (Google) + Firestore.
+- **Prywatność i allowlista:** Dane współdzielone są dostępne wyłącznie właścicielowi i jego żonie. Frontendowa allowlista i weryfikacja nie zastępują zabezpieczeń Firebase.
 - **Struktura:**
   - `households/{hid}` → `{ name, memberUids: string[], inviteCode, createdAt }`
   - `households/{hid}/items/{id}` oraz `households/{hid}/categories/{id}` → dokumenty zgodne z modelem z pkt 7.
 - **Konflikty:** osobny dokument na produkt → edycje różnych produktów się nie kolidują; ten sam produkt: last-write-wins wg `updatedAt` (czas serwera).
 - **Offline:** włączona persystencja Firestore; `FirestoreRepository` implementuje ten sam `ListRepository`.
-- **Reguły bezpieczeństwa (szkic):** odczyt/zapis `households/{hid}/**` tylko gdy `request.auth.uid in resource.data.memberUids` (dla poddokumentów przez `get()` na dokumencie gospodarstwa). Dołączanie przez kod realizowane funkcją po stronie klienta ograniczoną regułą (uid dopisuje tylko siebie) lub, jeśli reguły okażą się zbyt ciasne, prostym ręcznym dodaniem UID żony.
-- **Migracja:** przy pierwszym logowaniu: „Wysłać lokalną listę do gospodarstwa?" → upload (merge po `id`).
+- **Wybór repozytorium:** `DexieRepository` dla stanu niezalogowanego i `FirestoreRepository` dopiero po zalogowaniu oraz pozytywnej weryfikacji allowlisty i `email_verified`. Zmiana repozytorium musi potwierdzić stan oczekujących operacji i brak utraty danych.
+- **Logowanie i wylogowanie:** Po zalogowaniu odbywa się dokładna weryfikacja adresu i uprawnień; użytkownik nieuprawniony jest wylogowywany i nie może wejść do danych gospodarstwa. Wylogowanie nie kopiuje Firestore do Dexie i nie usuwa danych gospodarstwa.
+- **Migracja:** Użytkownik musi potwierdzić migrację lokalnej listy Dexie do gospodarstwa. Operacja może być jedynie merge'em po `id` i znormalizowanej nazwie; bez zgody dane lokalne nie są przenoszone.
+- **Cache i rozdzielenie danych:** Po wylogowaniu i kolejnym logowaniu cache Firestore musi być tak zarządzany, aby dane nie były widoczne użytkownikowi albo gospodarstwu, do którego nie należą. Nie dopuszcza się jednoczesnego zapisu do obu repozytoriów.
+- **Reguły bezpieczeństwa:** Domyślnie deny. Dozwolony jest tylko uwierzytelniony użytkownik ze zweryfikowanym e-mailem, dokładnie dopasowanym do allowlisty dwóch adresów i potwierdzonym członkostwem w gospodarstwie. Członek ma dostęp wyłącznie do własnego dokumentu gospodarstwa i jego elementów. Sprawdzenia są wykonywane w `firestore.rules`, niezależnie od React. Dołączenie przez kod musi być ograniczone i nie może nadać członkostwa bez jasnego potwierdzenia uprawnienia.
+- **Testy bezpieczeństwa:** Firebase Emulator Suite musi obejmować dozwolone konto, konto spoza allowlisty, konto z niezweryfikowanym e-mailem, próbę odczytu i zapis do obcego gospodarstwa oraz operacje bez uwierzytelnienia.
+- **Dodatkowe blokowanie kont:** Firebase Blocking Functions `beforeUserCreated` i `beforeUserSignedIn` wymagają Firebase Authentication with Identity Platform i mogą sprawdzić allowlistę przed utworzeniem konta lub przed logowaniem. Stanowią jednak dodatkową warstwę, nie zastępują Security Rules. W małej aplikacji nie wdraża się ich automatycznie bez oceny kosztów Identity Platform i wymagań środowiska.
 
 ## 11. Ryzyka
 

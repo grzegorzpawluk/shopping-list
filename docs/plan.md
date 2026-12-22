@@ -16,6 +16,10 @@ Plik: `docs/plan.md` · Odpowiada na pytanie **JAK** budujemy (zgodnie z `docs/s
 | D8  | Hosting: Cloudflare Pages (lub Netlify)                                                                            | Darmowy, deploy z GitHuba                                                        |
 | D9  | Brak routera w MVP                                                                                                 | Jeden ekran + dialogi/arkusze; router dodać, jeśli zajdzie potrzeba              |
 | D10 | Unikalność produktu po znormalizowanej nazwie, egzekwowana w warstwie aplikacji (nie w bazie), z sumowaniem ilości | Wymóg użytkownika (mleko 1 l + 2 l = 3 l); działa tak samo dla Dexie i Firestore |
+| D11 | Automatyczny wybór repozytorium: Dexie dla użytkownika niezalogowanego, Firestore dopiero po zalogowaniu i pozytywnej weryfikacji uprawnień | Brak osobnego przełącznika trybu; oba repozytoria zachowują ten sam interfejs |
+| D12 | Prywatna allowlista dwóch dokładnych adresów e-mail | Domeny i brak `email_verified` nie nadają dostępu; allowlista jest utrzymywana centralnie i niezależnie egzekwowana w Security Rules |
+| D13 | Migracja Dexie do gospodarstwa tylko za świadomą zgodą użytkownika | Nie kopiuje się danych przy każdym logowaniu i nie zapisuje jednocześnie do Dexie i Firestore |
+| D14 | Izolacja cache i przełączanie repozytoriów bez utraty oczekujących zmian | Weryfikacja online/offline i poprawne sprzątanie subskrypcji przed zmianą aktywnego repozytorium |
 
 ## 2. Struktura projektu
 
@@ -74,8 +78,30 @@ Autouzupełnianie (FR-12), ciemny motyw, animacje, drag & drop kategorii.
 
 ### Faza 4 — Synchronizacja (1–2 weekendy)
 
-Projekt Firebase, Auth Google, model gospodarstwa i zaproszeń, `FirestoreRepository`, reguły bezpieczeństwa + testy w emulatorze, migracja danych lokalnych, test z drugim urządzeniem.
-**Wynik:** Ty i żona na jednej liście.
+Projekt Firebase, Google Auth i allowlista dokładnych adresów e-mail, model gospodarstwa i zaproszeń, `FirestoreRepository`, reguły bezpieczeństwa + testy w emulatorze, migracja danych lokalnych za zgodą użytkownika, bezpieczne przełączanie repozytoriów i test z drugim urządzeniem.
+
+**Docelowy przepływ:**
+
+1. Start aplikacji: stan logowania określa aktywny repozytorium. Domyślnie i dla użytkownika niezalogowanego aktywny jest `DexieRepository`.
+2. Po kliknięciu logowania Google aplikacja pobiera profil, sprawdza `email_verified` oraz dokładne dopasowanie adresu do centralnej allowlisty dwóch rzeczywistych adresów skonfigurowanych przez właściciela.
+3. Dopiero po pozytywnej weryfikacji i potwierdzeniu członkostwa w gospodarstwie aktywowany jest `FirestoreRepository`. Konto spoza allowlisty jest wylogowywane i pokazuje komunikat o braku dostępu; UI nie uruchamia odczytu ani zapisu Firestore dla tego konta.
+4. Przy zalogowaniu użytkownik może świadomie zdecydować o migracji lokalnej listy Dexie do gospodarstwa. Operacja jest merge'em po `id` i znormalizowanej nazwie wg FR-1a i musi potwierdzić sukces przed odłączeniem danych źródłowych.
+5. Wylogowanie odłącza aktywne repozytorium i przywraca `DexieRepository` z listą lokalną. Dane Firestore nie są kopiowane do Dexie.
+6. Przełączanie sprawdza oczekujące operacje i stan synchronizacji. Użytkownik otrzymuje ostrzeżenie, jeżeli przełączenie mogłoby ukryć lub zagrozić utratą niezsynchronizowanych zmian. Nie dopuszcza się równoczesnego zapisu do Dexie i Firestore.
+7. Cache Firestore jest izolowany i weryfikowany wraz ze zmianą użytkownika lub gospodarstwa, aby po ponownym logowaniu nie zostały pokazane dane poprzedniego użytkownika lub gospodarstwa.
+
+**Zabezpieczenia Firebase:**
+
+- `firestore.rules` domyślnie odmawia dostępu. Reguły wymagają uwierzytelnienia, `email_verified`, dokładnego dopasowania do allowlisty oraz potwierdzonego członkostwa gospodarstwa.
+- Użytkownik nieuprawniony nie może odczytać ani zapisać żadnego dokumentu gospodarstwa.
+- Testy emulatorowe obejmują oba dozwolone konta, konto spoza allowlisty, niezweryfikowany e-mail, obce gospodarstwo oraz odczyt/zapis bez logowania.
+- Dodatkowe funkcje blokujące `beforeUserCreated` i `beforeUserSignedIn` są opcjonalną warstwą Authentication; wymagają Identity Platform i mogą generować koszty. Nie zastępują Security Rules.
+
+**Rekomendacja i ocena blokowania kont:**
+
+Rekomendacja na start: wdrożyć Google Auth, frontendową allowlistę i obowiązkowe Security Rules Firestore jako minimalny, wystarczający poziom dla tej małej aplikacji. Nie włączać blokujących funkcji Identity Platform od razu, dopóki nie zostaną przeanalizowane koszty i potrzeba blokowania konta już na etapie logowania. Ewentualne `beforeUserCreated`/`beforeUserSignedIn` mogą poprawić UX i zmniejszyć liczbę nieuprawnionych kont, ale nie są konieczne, gdy Firestore i React konsekwentnie odrzucają nieuprawnione żądania.
+
+**Wynik:** Ty i żona na jednej liście, bez logowania wymagającego Firebase dla trybu lokalnego i z serwerowym ograniczeniem dostępu.
 
 ### Faza 5 — Utrzymanie
 
@@ -89,6 +115,8 @@ Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
 - **Obciążenie:** renderowanie i stabilność zapisów dla 100, 300 i 500 produktów.
 - **Ręczne na telefonie:** checklista z `tasks.md` (offline, instalacja, klawiatura mobilna).
 - **Faza sync:** Firebase Emulator Suite dla reguł i repozytorium.
+- **Faza sync:** testy UI i repozytorium dla wyboru Dexie/Firestore, wylogowania i ponownego logowania, migracji za zgodą oraz oczekujących/odłączonych operacji.
+- **Security Rules:** testy emulatorowe allowlisty, `email_verified`, członkostwa gospodarstwa i braku uwierzytelnienia; testy z obcym gospodarstwem i próbami obejścia.
 
 ## 6. System wizualny i responsywność
 
