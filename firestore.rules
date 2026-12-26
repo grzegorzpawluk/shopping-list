@@ -1,0 +1,66 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Sprawdzenie logowania, weryfikacji e-maila i allowlisty
+    function isAllowedUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/config/access)
+        && request.auth.token.email in
+          get(/databases/$(database)/documents/config/access).data.allowedEmails;
+    }
+
+    // Sprawdzenie, czy użytkownik należy do gospodarstwa
+    function isHouseholdMember(householdId) {
+      return isAllowedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.householdId == householdId
+        && exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid));
+    }
+
+    // Konfiguracja dostępu nie jest dostępna bezpośrednio dla aplikacji
+    match /config/{documentId} {
+      allow read, write: if false;
+    }
+
+    // Użytkownik może odczytać wyłącznie własny dokument
+    match /users/{userId} {
+      allow get: if isAllowedUser()
+        && request.auth.uid == userId;
+
+      allow list, create, update, delete: if false;
+    }
+
+    // Gospodarstwa
+    match /households/{householdId} {
+      allow get: if isHouseholdMember(householdId);
+      allow list, create, update, delete: if false;
+
+      // Członkowie gospodarstwa
+      match /members/{memberUid} {
+        allow read: if isHouseholdMember(householdId);
+        allow write: if false;
+      }
+
+      // Produkty
+      match /products/{productId} {
+        allow read, create, update, delete:
+          if isHouseholdMember(householdId);
+      }
+
+      // Kategorie
+      match /categories/{categoryId} {
+        allow read, create, update, delete:
+          if isHouseholdMember(householdId);
+      }
+    }
+
+    // Wszystko, czego jawnie nie dopuściliśmy, pozostaje zablokowane
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
