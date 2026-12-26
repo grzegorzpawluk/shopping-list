@@ -1,7 +1,7 @@
 # Zadania: Lista zakupów
 
 Plik: `docs/tasks.md` · Realizuj po kolei, po jednym zadaniu. Oznaczenie 🔍 = przejrzyj kod szczególnie dokładnie.
-Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
+Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, pkt 12. Ręczna konfiguracja Firebase Console nie oznacza automatycznie ukończenia zadania implementacyjnego.
 
 ## Faza 0 — Przygotowanie
 
@@ -11,74 +11,142 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ### Fundament
 
-- [x] **T-01** Szkielet: `npm create vite@latest` (React + TS), Tailwind, ESLint, Prettier, Vitest + RTL; skrypty `lint`, `typecheck`, `test`; strict TS.
-      _Akceptacja:_ `npm run dev`, `lint`, `typecheck`, `test` działają (jeden przykładowy test).
-- [x] **T-02** Typy domenowe (`src/data/types.ts`), interfejs `ListRepository`, `DexieRepository`, seed domyślnych kategorii przy pierwszym uruchomieniu.
-      _Akceptacja:_ testy repozytorium (upsert, soft delete, subskrypcja); seed nie dubluje kategorii. FR: model danych.
-- [x] **T-03** Hooki `useItems`, `useCategories`, `useActions` + wspólne komponenty UI (Button, Sheet, Dialog, Toast z akcją „Cofnij").
+- [x] **T-01** Szkielet: Vite (React + TS), Tailwind, ESLint, Prettier, Vitest + RTL; skrypty `lint`, `typecheck`, `test`; strict TS.
+- [x] **T-02** Typy domenowe, `ListRepository`, `DexieRepository`, seed domyślnych kategorii.
+- [x] **T-03** Hooki `useItems`, `useCategories`, `useActions` + wspólne komponenty UI.
 
 ### Produkty
 
-- [x] **T-04** Dodawanie produktu (pasek na dole, Enter dodaje i zostawia fokus). FR-1.
-- [x] **T-05** Lista produktów + odznaczanie (kupione przekreślone, trwałe po odświeżeniu). FR-4.
-- [x] **T-06** Zmiana ilości +/− i edycja produktu w arkuszu (nazwa, ilość, jednostka, kategoria, `recurring`). FR-2, FR-3, FR-9.
+- [x] **T-04** Dodawanie produktu. FR-1.
+- [x] **T-05** Lista produktów i odznaczanie. FR-4.
+- [x] **T-06** Zmiana ilości i edycja produktu. FR-2, FR-3, FR-9.
 - [x] **T-07** Usuwanie z cofnięciem (soft delete + Toast). FR-2.
-- [x] **T-07a** Logika duplikatów (funkcje czyste + testy): `normalizeName()`, `convertUnit()` (g↔kg, ml↔l), `findDuplicate(items, name)`, `mergeQty(existing, incoming)` zwracające wynik lub „niewspółmierne". Testy: wielkość liter, spacje, diakrytyki, 1 l + 2 l = 3 l, 500 g + 1 kg → 1,5 kg przy istniejącym kg, szt + kg → niewspółmierne, produkt usunięty nie jest duplikatem. FR-1a.
-- [x] **T-07b** 🔍 Integracja duplikatów w UI: dialog przy dodawaniu (poprawka do T-04), dialog przy zmianie nazwy w edycji (poprawka do T-06), scalenie przez `bulkApply` (jeden produkt zaktualizowany, drugi soft-deleted), obsługa kupionego duplikatu (przywrócenie), wariant bez sumowania dla niewspółmiernych jednostek, cofnięcie przez Toast. FR-1a.
-- [x] **T-07c** Do trzech Toastów cofania usunięcia: stałe w prawym górnym rogu poza przewijaną listą, safe area, nazwa produktu, „Przywróć”, X i pasek postępu 5 s; najstarszy na górze, najnowszy na dole; kolejne usunięcie ponad limit usuwa najstarsze powiadomienie, ale nie przywraca produktu. Przywrócenie zachowuje rekord i dane. Pokryj timery, szybkie operacje, błąd przywracania, dostępność/reduced-motion i aktualizuj FR-2 SDD. Testy: limit i kolejność, niezależne zamykanie/przywracanie, X/timeout bez przywracania, przywrócenie produktu i wszystkich jego właściwości, wyczyszczenie timerów. FR-2.
+- [x] **T-07a** Logika duplikatów: `normalizeName`, `convertUnit`, `findDuplicate`, `mergeQty` i testy. FR-1a.
+- [x] **T-07b** Integracja duplikatów w UI: dialog przy dodawaniu i zmianie nazwy, scalenie przez `bulkApply`, obsługa kupionego duplikatu i jednostek niewspółmiernych. FR-1a.
+- [x] **T-07c** Pojedynczy Toast cofania usunięcia: stały w prawym górnym rogu, nazwa produktu, „Przywróć”, X i pasek postępu ok. 5 s. Każde nowe usunięcie zastępuje poprzedni Toast; poprzedni produkt pozostaje usunięty. Timer czyszczony przy zamknięciu, przywracaniu, zastąpieniu i odmontowaniu. Testy: zastępowanie, X/timeout, przywracanie, błąd, cleanup timerów, dostępność i reduced-motion. FR-2.
 
 ### Kategorie, sortowanie
 
-- [x] **T-08** Funkcje czyste `group.ts` i `sort.ts` z testami (kupione zawsze na dole). 🔍 FR-7.
-- [x] **T-09** Widok pogrupowany: sekcje zwijane, licznik kupione/wszystkie, wybór sortowania. FR-6, FR-7.
-- [x] **T-10** Zarządzanie kategoriami: dodaj, zmień nazwę, usuń (produkty → „Inne"), kolejność (przyciski ↑↓). FR-5.
-- [x] **T-11** Filtr (wszystkie/do kupienia/kupione) i wyszukiwanie po nazwie. FR-8.
+- [x] **T-08** Funkcje `group.ts` i `sort.ts` z testami. FR-7.
+- [x] **T-09** Widok pogrupowany, sekcje zwijane, liczniki i sortowanie. FR-6, FR-7.
+- [x] **T-10** Zarządzanie kategoriami. FR-5.
+- [x] **T-11** Filtr i wyszukiwanie. FR-8.
 
 ### Reset i kopia zapasowa
 
-- [x] **T-12** 🔍 Logika `reset.ts` (tryby A i B) z testami jednostkowymi + dialog „Nowy miesiąc" z potwierdzeniem i cofnięciem (przez `bulkApply`). FR-10.
-- [x] **T-13** 🔍 Eksport do JSON i import z walidacją schematu (np. zod), tryby zastąp/scal, test niepoprawnego pliku. FR-11. Tryb scalania łączy duplikaty wg FR-1a (bez dialogu).
-- [x] **T-14** Dopracowanie mobilne i redesign: kompaktowa lista, responsywne 320–1440 px, cele dotykowe ≥ 44 px, łatwy panel dodawania, safe area i klawiatura, spójne arkusze/dialogi, motyw jasny/ciemny. Akceptacja: brak poziomego przewijania, długie nazwy się zawijają, panel nie zasłania listy.
-- [x] **T-14a** FAB i modal dodawania: zastąpić stały panel przyciskiem „+”, wykorzystać `Dialog/ModalSurface`, zamykanie wyłącznie przez X, pozostawienie modala po zapisie i możliwość dodawania kolejnych produktów. Testy: FAB, otwarcie, backdrop/Escape, X, reset pola nazwy i brak podwójnego zapisu.
-- [x] **T-14b** Stały produkt i sortowanie: dodaj checkbox „Stały produkt” do formularza tworzenia z zachowaniem wyboru dla kolejnych produktów; napraw działanie sortowania według nazwy, kategorii i czasu dodania oraz dodaj testy. FR-7, FR-9.
-- [x] **T-14c** Pozycja i szczegóły formularza tworzenia: umieść modal tworzenia u góry ekranu na telefonie; zachowaj checkbox „Stały produkt” w rozwiniętej sekcji szczegółów i zapewnij przewijanie wraz z klawiaturą. FR-9.
-- [x] **T-14d** Globalne sortowanie produktów: sortowanie nazwą i czasem dodania ukrywa nagłówki kategorii oraz porządkuje produkty z całej listy globalnie, niezależnie od kategorii; kupione pozostają na końcu globalnej listy. Sortowanie kategoriami nadal pokazuje grupy i umieszcza kupione na końcu ich grup. Dodaj/uzupełnij testy logiki i widoku dla produktów z różnych kategorii. FR-6, FR-7.
-- [x] **T-14e** Sortowanie listy: w domyślnym widoku kategorii sortuj produkty w każdej kategorii po nazwie rosnąco; dodaj wybór sortowania nazwą i czasem dodania rosnąco oraz malejąco. Kupione produkty pozostają na końcu listy/grupy. Dodaj testy logiki i UI. FR-7.
-- [x] **T-14f** Nowa kategoria domyślna „Konserwy i przetwory”: dodaj ją do seedowania nowej bazy i migrację Dexie dla istniejących danych, zachowując kolejność dotychczasowych kategorii. Uzupełnij testy inicjalizacji i migracji. FR-5.
-- [x] **T-15** Przegląd MVP względem `spec.md` (checklista FR-1…FR-13), poprawki.
-- [x] **T-15a** Stabilność formularzy i stanów zapisów: globalne zwijanie kategorii, stałe pola dodawania, modal edycji dopasowany do klawiatury, retry błędnej inicjalizacji Dexie i testy regresji 100/300/500 produktów.
-- [x] **T-15b** Wspólny formularz produktu: jeden `ProductFormModal` dla trybów `create` i `edit`; inicjalizacja, duplikaty i zapis przez repozytorium pozostają bez utraty danych po błędzie; przyciski `Zapisz` i `Zamknij` tworzą stały dolny rząd z przewijaniem pól niezależnym od przycisków i zgodnością z klawiaturą ekranową. Testy: tworzenie, edycja, przejście między produktami, błąd/sukces zapisu, Zamknij, brak podwójnego zapisu i regresja offline. FR-1, FR-2, FR-18.
-      Pole nazwy używa `type="search"`, `enterKeyHint="done"` i `autoCapitalize="sentences"`; pole ilości używa `type="search"` z `inputMode="decimal"`. Pola mają jednoznaczne atrybuty `name`, bez `autoComplete="off"`. Formularz przewija aktywne pole przy zmianie `Visual Viewport`; pasek Android/przeglądarki pozostaje częściowo poza kontrolą strony.
+- [x] **T-12** Logika resetu A/B, dialog i cofnięcie przez `bulkApply`. FR-10.
+- [x] **T-13** Eksport JSON i import z walidacją; tryby zastąp/scal. FR-11.
+- [x] **T-14** Dopracowanie mobilne i redesign.
+- [x] **T-14a** FAB i modal dodawania.
+- [x] **T-14b** Stały produkt i sortowanie.
+- [x] **T-14c** Pozycja i szczegóły formularza tworzenia.
+- [x] **T-14d** Globalne sortowanie produktów.
+- [x] **T-14e** Sortowanie listy.
+- [x] **T-14f** Nowa kategoria domyślna „Konserwy i przetwory” i migracja Dexie.
+- [x] **T-15** Przegląd MVP względem specyfikacji.
+- [x] **T-15a** Stabilność formularzy i stanów zapisów.
+- [x] **T-15b** Wspólny formularz produktu `ProductFormModal`, obsługa klawiatury, blokada wielokrotnego zapisu i testy.
 
 ## Faza 2 — PWA i wdrożenie
 
-- [x] **T-16** `vite-plugin-pwa`: manifest, ikony (192/512 + maskable), service worker, prompt aktualizacji. FR-13.
-- [x] **T-16a** Aktualizacja faviconu: zestaw oparty na dotychczasowej ikonie PWA (`public/pwa-192x192.png`), formaty ICO/SVG/PNG i 180 px dla iOS, podłączenie w `index.html`, precache przez `includeAssets`, bez zmian wyglądu i konfiguracji ikon instalacyjnych. FR-13.
-- [x] **T-17** Deploy na Cloudflare Pages (lub Netlify) z GitHuba.
-- [x] **T-18** Test na telefonie: instalacja na ekranie głównym, tryb samolotowy, Lighthouse PWA. **Checklista ręczna:** dodaj/odznacz/reset offline; po odświeżeniu dane są; eksport działa.
+- [x] **T-16** `vite-plugin-pwa`: manifest, ikony, service worker, prompt aktualizacji. FR-13.
+- [x] **T-16a** Zestaw faviconów i podłączenie w `index.html`.
+- [x] **T-17** Deploy na Cloudflare Pages.
+- [x] **T-18** Test na telefonie: instalacja, tryb samolotowy, Lighthouse PWA; ręczny test lokalnych danych offline.
 - [ ] **T-19** ✋ Tydzień realnego użytkowania → spisz uwagi do ewentualnej Fazy 3.
 
 ## Faza 3 — Dopieszczenie (opcjonalnie)
 
-- [ ] **T-20** Autouzupełnianie nazw z historii z auto-kategorią i jednostką. FR-12. Podpowiedź istniejącego produktu zamiast duplikatu (użyj `findDuplicate`).
-- [ ] **T-21** Drag & drop kategorii, animacje, haptyka (`navigator.vibrate`).
+- [ ] **T-20** Autouzupełnianie nazw z historii z auto-kategorią i jednostką. FR-12.
+- [ ] **T-21** Drag & drop kategorii, animacje, haptyka.
 
 ## Faza 4 — Synchronizacja
 
-- [x] **T-30** Konfiguracja Firebase: projekt (plan Spark), aplikacja webowa, włączone Auth (Google) i Firestore, `.env.local`, Firebase Emulator Suite lokalnie. Nie konfigurować rzeczywistego środowiska jako część zadań dokumentacyjnych.
-- [x] **T-31** Logowanie przez Google i allowlista: hook `useAuth`, ekran „Zaloguj", wylogowanie, sprawdzenie `email_verified` i dokładnego dopasowania do dwóch adresów w jednym centralnym miejscu konfiguracji (`VITE_FIREBASE_ALLOWED_EMAIL_1/2`; bez fikcyjnych adresów). Aplikacja musi nadal działać w trybie lokalnym bez logowania. FR-14.
-- [ ] **T-31a** Weryfikacja uprawnień i blokada UI: konto spoza allowlisty lub z niezweryfikowanym e-mailem zostaje wylogowane z czytelnym komunikatem; nie uruchamia `FirestoreRepository`, nie może zostać członkiem gospodarstwa ani zobaczyć danych współdzielonych.
-- [x] **T-32** Gospodarstwo: utworzenie, kod zaproszenia, dołączenie drugą osobą; obsłużyć członkostwo tylko dla osób uprawnionych allowlistą i zweryfikowanego adresu. FR-15.
-- [x] **T-33** 🔍 Reguły bezpieczeństwa Firestore: domyślnie deny, wymagane uwierzytelnienie, `email_verified`, dokładna allowlista i członkostwo w gospodarstwie; ograniczenie odczytu i zapisu do własnego gospodarstwa. FR-14, FR-15.
-- [x] **T-33a** 🔍 Testy Security Rules w Emulator Suite: dozwolone konto; konto spoza allowlisty; niezweryfikowany adres; obce gospodarstwo; odczyt i zapis bez uwierzytelnienia; próby obejścia i zapisów do cudzych dokumentów.
-- [ ] **T-34** `FirestoreRepository` zgodny z `ListRepository`, persystencja offline i automatyczny wybór aktywnego repozytorium: Dexie dla niezalogowanego, Firestore dla zalogowanego i uprawnionego. Brak osobnego przełącznika trybu i jednoczesnego zapisu. FR-16.
-- [ ] **T-34a** Bezpieczne przełączanie i cache: obsługa oczekujących operacji, błędów i braku internetu; ostrzeżenie zamiast utraty lub ukrycia niezsynchronizowanych zmian; wylogowanie przywraca Dexie i lokalną listę bez kopiowania Firestore do Dexie. Izolować dane i cache Firestore tak, aby po zmianie konta nie było widoczne dane poprzedniego użytkownika lub gospodarstwa. Zachować offline w obu trybach i przetestować wylogowanie oraz ponowne logowanie.
-- [ ] **T-35** 🔍 Migracja listy lokalnej do gospodarstwa tylko po świadomej zgodzie: podgląd zakresu i potwierdzenie, merge po `id` oraz po znormalizowanej nazwie wg FR-1a, z sumowaniem ilości i zachowaniem danych źródłowych przy błędzie. FR-17.
-- [ ] **T-36** Test na dwóch urządzeniach: zmiana A→B ≤ 3 s; edycja offline na A synchronizuje się po powrocie sieci; reset miesiąca widoczny u obojga; brak utraty lub przypadkowego ujawnienia danych po wylogowaniu i ponownym zalogowaniu.
-- [ ] **T-36a** Ocena dodatkowego blokowania Firebase Authentication: sprawdzić wymagania Firebase Authentication with Identity Platform, koszty i wsparcie funkcji `beforeUserCreated` oraz `beforeUserSignedIn`; rozróżnić blokowanie danych Firestore od blokowania utworzenia/logowania konta i zarekomendować wdrożenie opcjonalne lub nie.
-- [ ] **T-37** Wdrożenie: zmienne `VITE_FIREBASE_*` w hostingu, autoryzowana domena w Firebase Auth, zaproszenie żony.
+### Konfiguracja i bezpieczeństwo
+
+- [x] **T-30** Konfiguracja Firebase: projekt (Spark), aplikacja webowa, Auth (Google), Firestore, `.env.local`, Emulator Suite.
+- [x] **T-31** Podstawowe logowanie Google, wylogowanie i hook `useAuth`; tryb lokalny bez logowania. **Uwaga:** nie oznacza to jeszcze kompletnej weryfikacji allowlisty w kliencie. Nie używać `VITE_FIREBASE_ALLOWED_EMAIL_1/2`.
+- [ ] **T-31a** 🔍 Weryfikacja uprawnień i blokada UI: sprawdzić `email_verified`, allowlistę egzekwowaną przez Rules i członkostwo w gospodarstwie. Konto nieuprawnione nie może aktywować `FirestoreRepository` ani zobaczyć danych współdzielonych. Nie odczytywać bezpośrednio `config/access`, jeśli Rules blokują ten odczyt; wykorzystać dozwolony odczyt własnego `users/{uid}` jako pośrednie potwierdzenie uprawnień. Usunąć przestarzałe testy/odniesienia do env allowlisty. FR-14.
+- [ ] **T-32** Model i przepływ gospodarstwa w aplikacji: utworzenie, zaproszenie/dołączenie i członkostwo. **Status pozostaje [ ]**, dopóki kod aplikacji nie realizuje wymaganych przepływów i testów. Ręczne utworzenie dokumentów `households/householdI&G`, `members/{uid}` i `users/{uid}` w Firebase Console jest konfiguracją danych, a nie implementacją T-32. Jeśli kod zaproszeń nie jest już wymagany dla obecnego jednego gospodarstwa, rozważyć formalne zawężenie T-32 do walidacji istniejącego członkostwa i odłożyć zaproszenia jako osobne zadanie. FR-15.
+- [x] **T-33** 🔍 Security Rules: domyślnie deny, uwierzytelnienie, `email_verified`, allowlista `config/access.allowedEmails`, członkostwo i izolacja gospodarstwa.
+- [x] **T-33a** 🔍 Testy Security Rules w Emulator Suite: dozwolone konta, niedozwolone, niezweryfikowane, obce gospodarstwo, brak auth i próby obejścia. Aktualny zestaw testów emulatorowych przechodzi.
+
+### Repozytorium Firestore
+
+- [ ] **T-34** 🔍 `FirestoreRepository` i wspólna warstwa subskrypcji:
+  - Zaimplementować `FirestoreRepository` zgodny z aktualnym `ListRepository`, po wcześniejszym audycie istniejących typów i metod.
+  - Ścieżki danych: `households/{householdId}/products/{productId}` i `households/{householdId}/categories/{categoryId}`.
+  - Jeden produkt/kategoria = jeden dokument; ID dokumentu jest ID modelu. Produkty mają UUID klienta; kategorie domyślne mają deterministyczne ID.
+  - Mapować Firestore `Timestamp` ↔ Unix ms w modelu TypeScript.
+  - Implementować realtime przez `onSnapshot`, poprawny cleanup subskrypcji i obsługę błędów.
+  - **Koniecznie naprawić lukę obserwacji:** aktualny `useRepositoryQuery` używa Dexie `useLiveQuery`, więc nie obserwuje Firestore. Zastąpić/rozszerzyć warstwę hooków tak, aby `useItems` i `useCategories` korzystały z abstrakcyjnych `subscribeItems` / `subscribeCategories`. Zachować testowalność i wstrzykiwanie repozytorium.
+  - Zapisywać zmieniane pola częściowo. Dla `checked` lub `qty` nie nadpisywać bez potrzeby całego dokumentu.
+  - Zaimplementować `getItems`, `getCategories`, `upsert*`, `softDelete*` i `bulkApply` z semantyką zgodną z Dexie.
+  - Automatycznie wybierać Dexie dla niezalogowanego użytkownika, Firestore tylko dla uwierzytelnionego, zweryfikowanego, dozwolonego członka gospodarstwa. Bez osobnego przełącznika i bez dual-write.
+  - Zainicjalizować domyślne kategorie w gospodarstwie tylko wtedy, gdy brakuje kategorii; używać deterministycznych ID i operacji idempotentnej, odpornej na równoczesny start dwóch urządzeń.
+  - Nie migrować automatycznie produktów z Dexie. Migracja jest osobnym T-35.
+  - Testy: kontrakt repozytorium, mapowanie Timestamp, realtime, cleanup, błędy, częściowe aktualizacje, idempotentny seed kategorii i wybór repozytorium.
+  - Nie implementować w tym zadaniu pełnego procesu migracji ani nie deklarować rozwiązania problemu cache/oczekujących zapisów — to T-34a/T-35.
+  - FR-14, FR-16, FR-19, FR-21.
+
+- [ ] **T-34a** 🔍 Bezpieczne przełączanie, offline i cache:
+  - Przeanalizować zachowanie Firestore SDK offline persistence, kolejki zapisów i cache po wylogowaniu.
+  - Zaprojektować cykl życia repozytorium: zatrzymanie subskrypcji, zamykanie/odłączanie, zmiana użytkownika i ponowna inicjalizacja.
+  - Nie uznawać samego cache za potwierdzenie uprawnień.
+  - Nie deklarować braku oczekujących zapisów bez mechanizmu, który to rzeczywiście potwierdza.
+  - Przy nieznanym/oczekującym stanie synchronizacji ostrzec użytkownika i nie ukrywać danych po cichu; umożliwić anulowanie przełączenia.
+  - Wylogowanie przywraca Dexie i lokalną listę, bez kopiowania Firestore do Dexie.
+  - Zapobiec prezentowaniu danych poprzedniego gospodarstwa/użytkownika po zmianie konta. Ocenić ograniczenia `clearIndexedDbPersistence`, wielu kart i aktywnej instancji.
+  - Testy: offline, oczekujące zapisy, błąd sieci, wylogowanie, ponowne logowanie, zmiana użytkownika, brak wycieku cache. FR-14, FR-16.
+
+### Konflikty i duplikaty
+
+- [ ] **T-34b** 🔍 Strategia konfliktów i duplikatów między urządzeniami:
+  - Wprowadzić LWW dla konkurencyjnych zmian tego samego pola.
+  - Używać częściowych aktualizacji dokumentu; zmiana `checked` na urządzeniu A i `qty` na B ma zachować obie wartości.
+  - Dwie zmiany tego samego pola rozstrzygać przez ostatnią aktualizację; preferować `serverTimestamp()` dla `updatedAt` i opisać ograniczenia przy pracy offline.
+  - Nie dodawać blokad edycji, rewizji ani historii zmian.
+  - Po synchronizacji wykrywać aktywne duplikaty przez `normalizeName`.
+  - Wyświetlać propozycję scalenia; nie scalać automatycznie w tle.
+  - Potwierdzone scalenie zachowuje wybrany dokument i soft-deletes drugi; ilości przeliczać przez istniejące `mergeQty`; niewspółmierne jednostki pozostawić osobno.
+  - Testy dwóch klientów/emulatora: różne pola, to samo pole, równoległe dodanie tej samej nazwy, propozycja scalenia, anulowanie, zatwierdzenie i retry. FR-19, FR-20.
+
+### Migracja i operacje wsadowe
+
+- [ ] **T-35** 🔍 Migracja Dexie → gospodarstwo wyłącznie po świadomej zgodzie:
+  - Przed migracją pokazać podsumowanie produktów i kategorii, w tym rekordów soft-deleted.
+  - Migrować kategorie i produkty do `products` / `categories`; zachować dane źródłowe Dexie.
+  - Merge po ID, a następnie po znormalizowanej nazwie zgodnie z FR-1a i FR-19.
+  - Migracja musi być idempotentna i wznawialna. Po awarii ponowienie nie może tworzyć kopii ani ponownie sumować ilości dla już zapisanych rekordów.
+  - Zaprojektować checkpoint/postęp lub deterministyczne identyfikatory operacji. Zapisywać postęp po zatwierdzeniu każdej porcji.
+  - Dzielić migrację na partie; **żaden Firestore WriteBatch nie może przekroczyć 500 zapisów**. Przyjąć mniejszy limit roboczy, np. 400–450, z marginesem na operacje pomocnicze.
+  - Obsłużyć błąd w środku migracji, wznowienie, raport liczby sukcesów/pominięć/błędów i zachowanie danych źródłowych.
+  - Nie zakładać atomowości całej migracji, jeśli wymaga wielu batchy.
+  - Testy: >500 zapisów, granice batcha, błąd po kilku porcjach, wznowienie, ponowienie bez podwójnego sumowania, pusta baza, soft delete i duplikaty. FR-17, FR-18, FR-21.
+
+- [ ] **T-35a** 🔍 Limity i operacje zbiorcze Firestore:
+  - Audyt `bulkApply`, resetu, importu, usuwania kategorii i scalania pod kątem liczby zapisów.
+  - Dzielić operacje większe niż bezpieczny limit na porcje; nie przekraczać 500 zapisów w pojedynczym batchu.
+  - Jeśli operacja obejmuje wiele batchy, jasno opisać brak globalnej atomowości i zapewnić checkpoint/wznowienie lub bezpieczną kompensację.
+  - Nie wykonywać nieograniczonej równoległości; kontrolować retry i błędy.
+  - Testy 499/500/501 operacji oraz większych zestawów, w tym dodatkowych zapisów kategorii i soft delete. FR-18.
+
+### Testy i wdrożenie
+
+- [ ] **T-36** Test na dwóch urządzeniach: zmiana A→B ≤ 3 s online; offline synchronizuje się po powrocie sieci; reset widoczny u obojga; brak utraty i ujawnienia danych po wylogowaniu.
+- [ ] **T-36a** Ocena Firebase Authentication with Identity Platform i Blocking Functions `beforeUserCreated` / `beforeUserSignedIn`: wymagania, koszty, korzyści; rekomendacja wdrożenia lub rezygnacji.
+- [ ] **T-37** Wdrożenie: wymagane `VITE_FIREBASE_*` w hostingu, autoryzowana domena Firebase Auth, sprawdzenie produkcyjnych Rules i zaproszenie/aktywacja drugiego członka. Nie dodawać `VITE_FIREBASE_ALLOWED_EMAIL_1/2`.
 
 ## Faza 5 — Utrzymanie
 
 - [ ] **T-40** Cykliczny backup JSON (przypomnienie raz w miesiącu przy resecie).
 - [ ] **T-41** Aktualizacja zależności co kilka miesięcy (`npm outdated`).
+
+## Uwagi do statusów
+
+- T-30, T-31 (podstawowe logowanie), T-33 i T-33a pozostają oznaczone jako wykonane na podstawie dotychczasowego stanu projektu.
+- T-31a pozostaje otwarte, ponieważ weryfikacja allowlisty/membership w kliencie wymaga potwierdzenia w kodzie.
+- T-32 jest otwarte: ręczne utworzenie dokumentów gospodarstwa w Firebase Console nie realizuje ekranów ani przepływów aplikacji.
+- T-34 nie może być uznane za ukończone samym dodaniem klasy repozytorium; wymagane jest działające realtime w hookach.
+- T-34b jest osobnym zadaniem, aby decyzje LWW i scalania duplikatów miały własne testy.
+- T-35/T-35a muszą uwzględniać częściowe sukcesy i limit 500 zapisów na pojedynczy batch.

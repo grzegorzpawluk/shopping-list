@@ -4,163 +4,292 @@ Plik: `docs/plan.md` · Odpowiada na pytanie **JAK** budujemy (zgodnie z `docs/s
 
 ## 1. Decyzje architektoniczne
 
-| #   | Decyzja                                                                                                            | Uzasadnienie                                                                     |
-| --- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| D1  | PWA zamiast aplikacji natywnej                                                                                     | Najszybsza droga, jedna baza kodu, instalacja z przeglądarki                     |
-| D2  | Vite + React + TS strict                                                                                           | Znany stack, szybki dev loop                                                     |
-| D3  | Tailwind CSS                                                                                                       | Szybkie, spójne style mobile-first                                               |
-| D4  | Dexie (IndexedDB) jako storage MVP                                                                                 | Offline, reaktywne zapytania (`useLiveQuery`), większe limity niż localStorage   |
-| D5  | Interfejs `ListRepository`                                                                                         | Podmiana na Firestore bez zmian w UI                                             |
-| D6  | Soft delete + `updatedAt` od początku                                                                              | Gotowość pod synchronizację                                                      |
-| D7  | Firebase Spark do sync                                                                                             | Darmowy, realtime, offline, Google Auth                                          |
-| D8  | Hosting: Cloudflare Pages (lub Netlify)                                                                            | Darmowy, deploy z GitHuba                                                        |
-| D9  | Brak routera w MVP                                                                                                 | Jeden ekran + dialogi/arkusze; router dodać, jeśli zajdzie potrzeba              |
-| D10 | Unikalność produktu po znormalizowanej nazwie, egzekwowana w warstwie aplikacji (nie w bazie), z sumowaniem ilości | Wymóg użytkownika (mleko 1 l + 2 l = 3 l); działa tak samo dla Dexie i Firestore |
-| D11 | Automatyczny wybór repozytorium: Dexie dla użytkownika niezalogowanego, Firestore dopiero po zalogowaniu i pozytywnej weryfikacji uprawnień | Brak osobnego przełącznika trybu; oba repozytoria zachowują ten sam interfejs |
-| D12 | Prywatna allowlista dwóch dokładnych adresów e-mail | Domeny i brak `email_verified` nie nadają dostępu; allowlista jest utrzymywana centralnie i niezależnie egzekwowana w Security Rules |
-| D13 | Migracja Dexie do gospodarstwa tylko za świadomą zgodą użytkownika | Nie kopiuje się danych przy każdym logowaniu i nie zapisuje jednocześnie do Dexie i Firestore |
-| D14 | Izolacja cache i przełączanie repozytoriów bez utraty oczekujących zmian | Weryfikacja online/offline i poprawne sprzątanie subskrypcji przed zmianą aktywnego repozytorium |
+| # | Decyzja | Uzasadnienie |
+|---|---|---|
+| D1 | PWA zamiast aplikacji natywnej | Jedna baza kodu, instalacja z przeglądarki. |
+| D2 | Vite + React + TypeScript strict | Znany stack i szybki cykl developmentu. |
+| D3 | Tailwind CSS | Spójny mobile-first UI. |
+| D4 | Dexie / IndexedDB jako storage lokalny | Offline i lokalna reaktywność. |
+| D5 | `ListRepository` jako granica danych | UI nie zależy od konkretnego storage. |
+| D6 | Soft delete + `updatedAt` | Obsługa cofania, synchronizacji i migracji. |
+| D7 | Firebase Spark: Auth + Firestore | Realtime i SDK offline. |
+| D8 | Cloudflare Pages | Hosting i deploy z GitHuba. |
+| D9 | Brak routera | Jeden ekran i dialogi. |
+| D10 | Duplikaty nazw wykrywane w aplikacji | Baza nie egzekwuje unikalności; pozwala to działać offline. |
+| D11 | Automatyczny wybór repozytorium | Dexie dla niezalogowanego, Firestore dla zalogowanego i uprawnionego. |
+| D12 | Centralna allowlista w `config/access.allowedEmails` | Jedno źródło prawdy, egzekwowane przez Rules; bez zmiennych `VITE_FIREBASE_ALLOWED_EMAIL_*`. |
+| D13 | Migracja Dexie → gospodarstwo tylko po zgodzie | Brak automatycznego kopiowania danych. |
+| D14 | Bezpieczne przełączanie i kontrola cache | Brak ujawnienia danych i ukrywania oczekujących zapisów. |
+| D15 | Konflikty pól: Last Write Wins | Prosta, przewidywalna strategia dla dwóch użytkowników. |
+| D16 | Duplikaty między urządzeniami: chwilowo dopuszczalne, scalanie proponowane użytkownikowi | Brak blokad nazw i automatycznego, zaskakującego łączenia. |
+| D17 | Produkty i kategorie jako osobne dokumenty | Niezależne aktualizacje i mniejsze konflikty. |
+| D18 | Operacje zbiorcze dzielone na porcje | Firestore WriteBatch ma limit 500 zapisów; migracja musi być wznawialna. |
+| D19 | Domyślne kategorie inicjalizowane idempotentnie | Dwa urządzenia nie powinny utworzyć kopii kategorii systemowych. |
 
 ## 2. Struktura projektu
 
-```
-.github/copilot-instructions.md
-docs/{spec,plan,tasks}.md
+Aktualny układ należy zachować, dopasowując go do faktycznego kodu. Docelowo:
+
+```text
 src/
-  data/        types.ts, repository.ts (interfejs), dexieRepository.ts, db.ts, seed.ts
+  data/
+    types.ts
+    repository.ts
+    repositoryInstance.ts
+    dexieRepository.ts
+    firestoreRepository.ts
+    db.ts
+    seed.ts
+    firebase.ts
+    firebaseConfig.ts
   features/
-    items/       ItemList, ItemRow, ProductFormModal, CreateItemModal, hooks
-    categories/  CategoryManager, hooks
-    reset/       NewMonthDialog
-    transfer/    export/import JSON
-    sync/        (faza 2) auth, household, firestoreRepository
-  components/  Button, Sheet, Dialog, Toast (undo), ...
-  lib/         sort.ts, group.ts, reset.ts, schema.ts, strings.ts, normalize.ts, units.ts, duplicates.ts
-  App.tsx, main.tsx
+    auth/
+    sync/
+    items/
+    categories/
+    transfer/
+  components/
+  lib/
 ```
 
-## 3. Interfejs repozytorium (szkic)
+Nie twórz nowej, równoległej architektury bez sprawdzenia istniejących folderów i importów. W szczególności `useItems` i `useCategories` znajdują się w osobnych katalogach feature.
 
-```ts
-interface ListRepository {
-  subscribeItems(cb: (items: Item[]) => void): () => void
-  subscribeCategories(cb: (c: Category[]) => void): () => void
-  upsertItem(item: Item): Promise<void>
-  softDeleteItem(id: string): Promise<void>
-  upsertCategory(c: Category): Promise<void>
-  softDeleteCategory(id: string): Promise<void>
-  bulkApply(changes: { items?: Item[]; categories?: Category[] }): Promise<void> // reset, import, undo
-}
+## 3. Docelowy model Firestore
+
+```text
+config/access
+  allowedEmails: string[]
+
+users/{uid}
+  householdId: string
+
+households/{householdId}
+  name: string
+  ownerUid: string
+  createdAt: Timestamp
+
+households/{householdId}/members/{uid}
+  email: string
+  role: "owner" | "member"
+  joinedAt: Timestamp
+
+households/{householdId}/products/{productId}
+  name: string
+  qty: number
+  unit: Unit
+  categoryId: string
+  checked: boolean
+  recurring: boolean
+  createdAt: Timestamp
+  updatedAt: Timestamp
+  deletedAt: Timestamp | null
+  updatedBy?: string
+
+households/{householdId}/categories/{categoryId}
+  name: string
+  order: number
+  createdAt: Timestamp
+  updatedAt: Timestamp
+  deletedAt: Timestamp | null
+  isDefault?: boolean
 ```
 
-Hooki (`useItems`, `useCategories`, `useActions`) opakowują repozytorium; komponenty znają tylko hooki.
-Domyślny zestaw kategorii jest seedowany przy tworzeniu bazy. Dodanie nowej kategorii domyślnej wymaga migracji wersji Dexie, która dopisuje brakującą kategorię do istniejącej bazy bez zmiany kolejności jej dotychczasowych kategorii.
+### 3.1 Produkty
 
-## 4. Fazy
+- Jeden produkt = jeden dokument w `products`.
+- ID dokumentu jest stabilnym UUID wygenerowanym przez klienta. Nie przechowuj osobnego pola `id`, jeśli adapter może pobrać ID z `doc.id`.
+- Nie używaj nazwy produktu jako ID. Nazwa nie jest unikalna w Firestore.
+- Nie zapisuj tablicy produktów w dokumencie gospodarstwa.
+- Każdy zapis produktu powinien dotyczyć tylko zmienianych pól, o ile operacja domenowa tego wymaga. Przykład: tapnięcie checkboxa zmienia `checked`, nie powinno bez potrzeby nadpisywać równocześnie `qty`, `name` i `categoryId`.
+- Pełny `upsertItem` może być potrzebny do importu/migracji, ale nie powinien być domyślnym mechanizmem dla każdej małej interakcji.
 
-### Faza 0 — Przygotowanie (poza kodem)
+### 3.2 Kategorie
 
-Konta, narzędzia, repo, dokumenty `docs/` i instrukcje Copilota (patrz sekcja „Co przygotować").
+- Jeden dokument na kategorię.
+- ID kategorii systemowych są deterministyczne i identyczne na wszystkich urządzeniach.
+- Inicjalizacja domyślnych kategorii wykonuje się tylko wtedy, gdy gospodarstwo nie ma kategorii lub brakuje konkretnych kategorii systemowych. Operacja jest idempotentna.
+- Usuwanie kategorii przenosi aktywne produkty do „Inne” i soft-deletes kategorię. Operacja musi uwzględnić limit batch i częściowe niepowodzenia.
 
-### Faza 1 — MVP lokalne (1–2 weekendy)
+### 3.3 Czas
 
-Szkielet, model, lista, kategorie, sortowanie/filtry, reset miesiąca, eksport/import.
-**Wynik:** w pełni działająca lokalna aplikacja w przeglądarce.
+- W Firestore: `Timestamp`, najlepiej `serverTimestamp()` dla `updatedAt`.
+- W modelu domenowym: Unix ms (`number`), aby zachować zgodność z Dexie i istniejącymi typami.
+- Adapter mapuje `Timestamp` ↔ Unix ms.
+- `createdAt` jest ustawiane przy pierwszym utworzeniu i nie jest zmieniane przy zwykłej edycji.
+- `updatedAt` jest aktualizowane przy każdej zmianie.
+- Nie polegaj wyłącznie na zegarze urządzenia jako źródle rozstrzygania konfliktów.
 
-### Faza 2 — PWA i wdrożenie (kilka godzin)
+## 4. Kontrakt repozytorium i warstwa obserwacji
 
-`vite-plugin-pwa` generuje manifest i service worker precache'ujący zasoby aplikacji; manifest zawiera ikony 192×192, 512×512 i maskable. Rejestracja service workera używa trybu prompt, a dostępna aktualizacja jest potwierdzana przez użytkownika. Konfiguracja respektuje bazową ścieżkę `/`. Ikony instalacyjne pochodzą z `public/pwa-192x192.png`, `public/pwa-512x512.png` i `public/pwa-maskable-512x512.png` i nie są zastępowane. Favicony używają tej samej identyfikacji: `public/favicon.ico`, `public/favicon.svg`, `public/favicon-16x16.png`, `public/favicon-32x32.png` i `public/apple-touch-icon.png`; są podłączone w `index.html` przez `%BASE_URL%`. Wszystkie pliki faviconów są wpisane do `includeAssets`, dzięki czemu są uwzględnione w precache i aktualizowane z nową wersją service workera. Przeglądarka może jednak przechować favicon niezależnie, dlatego po wdrożeniu należy sprawdzić odświeżenie lub wykonać twarde odświeżenie. Deploy na Cloudflare Pages, instalacja na telefonie i test offline.
-**Wynik:** używasz aplikacji w sklepie. **Tu warto zacząć realnie korzystać** i zebrać uwagi przed synchronizacją.
+Obecny `ListRepository` i hooki trzeba zweryfikować przed implementacją. Docelowo repozytorium powinno obsługiwać:
+- `initialize()`;
+- jednorazowy odczyt `getItems()` / `getCategories()`;
+- subskrypcję `subscribeItems(callback, onError)`;
+- subskrypcję `subscribeCategories(callback, onError)`;
+- `upsertItem`, `softDeleteItem`, `upsertCategory`, `softDeleteCategory`;
+- `bulkApply` dla operacji zbiorczych;
+- w razie potrzeby jawne metody/kontrakt statusu synchronizacji i zamykania repozytorium.
+
+**Ważna luka do rozwiązania w T-34:** aktualny `useRepositoryQuery` używa `useLiveQuery` z `dexie-react-hooks`. To jest mechanizm specyficzny dla Dexie i nie będzie reagował na snapshoty Firestore. Hooki muszą obserwować abstrakcyjne `subscribeItems` / `subscribeCategories` repozytorium albo używać innego wspólnego mechanizmu subskrypcji. Nie wystarczy dodać `FirestoreRepository`, jeśli UI nadal obserwuje wyłącznie Dexie.
+
+Przed zmianą kontraktu należy sprawdzić:
+- aktualne testy hooków i repozytorium;
+- wszystkie miejsca użycia `useRepositoryQuery`;
+- wstrzykiwanie repozytorium w testach;
+- obsługę inicjalizacji, loading, błędów i cleanup subskrypcji;
+- czy callbacki nie dostarczają nieaktualnych danych po zmianie aktywnego repozytorium.
+
+## 5. Strategia konfliktów
+
+### 5.1 Last Write Wins
+
+- Dla tego samego pola ostatnia zmiana wygrywa.
+- Różne pola jednego dokumentu powinny być aktualizowane częściowo, aby zmiany nie nadpisywały się całym obiektem.
+- Przykład: A zmienia `checked`, B zmienia `qty` — obie zmiany mają pozostać. A i B zmieniają `qty` — wygrywa ostatnia zmiana według przyjętej metadanej aktualizacji.
+- Używaj `updateDoc`/`setDoc(..., {merge:true})` lub równoważnej operacji dla zmian częściowych.
+- `updatedAt` powinien pochodzić z `serverTimestamp()` dla potwierdzonych zapisów. Pamiętaj, że przy offline server timestamp może być tymczasowo szacowany przez SDK.
+- Nie dodawaj systemu rewizji, blokad edycji ani historii zmian na tym etapie.
+- Wyjaśnij w kodzie i testach ograniczenie: LWW może bezpowrotnie nadpisać wcześniejszą wartość tego samego pola.
+
+### 5.2 Duplikaty
+
+- ID UUID powoduje, że równoległe dodanie tej samej nazwy offline tworzy dwa dokumenty.
+- Po synchronizacji UI wykrywa aktywne duplikaty przez istniejące `normalizeName`.
+- Aplikacja proponuje scalenie; nie scala automatycznie w tle.
+- Po potwierdzeniu wybrany rekord zachowuje swoje ID, a drugi jest soft-deleted. Ilości są sumowane zgodnie z `mergeQty`; jednostki niewspółmierne nie są sumowane.
+- Nie używaj globalnych lock documents ani unikalnego indeksu nazwy. Firestore nie zapewnia prostego constraintu unikalności po znormalizowanej nazwie.
+
+## 6. Pierwsze zasilenie gospodarstwa i migracja
+
+### 6.1 Skąd biorą się kategorie
+
+- Po aktywacji repozytorium Firestore sprawdź, czy gospodarstwo ma kategorie.
+- Jeśli nie ma, utwórz domyślne kategorie z deterministycznymi ID.
+- Operacja musi być idempotentna, odporna na dwa urządzenia startujące jednocześnie.
+- Nie nadpisuj istniejących nazw ani kolejności kategorii przy każdym starcie.
+
+### 6.2 Skąd biorą się produkty
+
+- Nie kopiuj automatycznie produktów z Dexie przy logowaniu.
+- Użytkownik dostaje podsumowanie lokalnych danych i jawnie wybiera migrację.
+- Migracja kopiuje/scala produkty i lokalne kategorie do `households/{hid}/products` i `categories`.
+- Jeżeli użytkownik odrzuci migrację, dane lokalne zostają w Dexie, a lista współdzielona pozostaje listą gospodarstwa.
+- Po rozpoczęciu normalnej pracy w Firestore nowe produkty i zmiany są zapisywane bezpośrednio do Firestore.
+
+### 6.3 Idempotencja i wznowienie
+
+Migracja nie może być prostą pętlą `bulkApply` bez śledzenia postępu. Po błędzie częściowym ponowienie nie może:
+- tworzyć kolejnych kopii dokumentów;
+- ponownie dodawać ilości do produktów, które zostały już skutecznie scalone;
+- usuwać lub modyfikować źródła Dexie.
+
+Zaprojektuj mechanizm deterministycznych ID/checkpointów lub inny bezpieczny sposób wykrywania już wykonanych elementów. Zachowaj źródłowe dane Dexie bez zmian. Pokaż liczbę przetworzonych, pominiętych i błędnych rekordów.
+
+### 6.4 Limity operacji
+
+- Pojedynczy Firestore WriteBatch ma limit 500 zapisów.
+- Stosuj bezpieczny limit roboczy mniejszy niż 500, np. 400–450, aby zostawić margines na operacje pomocnicze.
+- Każda porcja jest zatwierdzana osobno; cała migracja nie jest atomowa, jeśli obejmuje wiele batchy.
+- Zapisuj postęp po zatwierdzeniu każdej porcji.
+- Obsłuż błąd batcha, przerwanie aplikacji i ponowienie.
+- Nie wykonuj nieograniczonej równoległości; użyj sekwencyjnych batchy lub małej kontrolowanej współbieżności.
+- Dla usuwania kategorii, importu, resetu i scalania również sprawdzaj liczbę operacji. Nie zakładaj, że 500 produktów zawsze zmieści się w jednym batchu, jeśli dochodzą kategorie i dokumenty pomocnicze.
+
+## 7. Przełączanie repozytoriów i offline
+
+1. Start: Dexie dla niezalogowanego użytkownika.
+2. Google Auth: sprawdzenie `email_verified`.
+3. Odczyt `users/{uid}` i weryfikacja członkostwa gospodarstwa. Security Rules pośrednio egzekwują allowlistę z `config/access`.
+4. Dopiero po sukcesie aktywuj Firestore.
+5. Zatrzymaj poprzednie subskrypcje i nie renderuj danych starego repozytorium jako danych nowego.
+6. Wylogowanie: przełącz na Dexie; nie kopiuj Firestore do Dexie.
+7. Jeśli operacje są oczekujące lub stan synchronizacji jest nieznany, nie przełączaj po cichu. Pokaż stan i bezpieczną możliwość anulowania.
+8. Cache Firestore nie może być traktowany jako autoryzacja. Security Rules chronią serwer, a aplikacja musi kontrolować UI przy zmianie użytkownika/gospodarstwa.
+
+### Ważne kwestie techniczne do rozstrzygnięcia w T-34a
+
+- Firestore persistent cache może przetrwać wylogowanie i restart.
+- `clearIndexedDbPersistence()` wymaga odpowiedniego cyklu życia Firestore i może nie zadziałać, gdy instancja jest aktywna lub używana w innej karcie.
+- Firebase SDK kolejkuje offline writes, ale proste API nie daje kompletnej, uniwersalnej listy wszystkich oczekujących zmian domenowych.
+- Nie deklaruj „brak oczekujących zapisów” bez mechanizmu, który rzeczywiście to potwierdza.
+- Rozważ rejestrowanie operacji domenowych w warstwie aplikacji i stan synchronizacji. Nie wdrażaj jednak drugiego niezależnego systemu kolejki bez uzasadnienia.
+- Przy błędzie sieciowym nie traktuj cache jako dowodu członkostwa. Uprawnienie musi być wcześniej zweryfikowane; dla nowej sesji bez możliwości weryfikacji nie aktywuj dostępu do gospodarstwa.
+
+## 8. Fazy
+
+### Faza 0 — Przygotowanie
+
+Repozytorium, dokumentacja, instrukcje Copilota.
+
+### Faza 1 — MVP lokalne
+
+Szkielet, model, lista, kategorie, sortowanie, reset, import/eksport.
+
+### Faza 2 — PWA i wdrożenie
+
+Manifest, service worker, Cloudflare Pages, instalacja i test offline.
 
 ### Faza 3 — Dopieszczenie (opcjonalnie)
 
-Autouzupełnianie (FR-12), ciemny motyw, animacje, drag & drop kategorii.
+Autouzupełnianie, drag & drop, animacje.
 
-### Faza 4 — Synchronizacja (1–2 weekendy)
+### Faza 4 — Synchronizacja
 
-Projekt Firebase, Google Auth i allowlista dokładnych adresów e-mail, model gospodarstwa i zaproszeń, `FirestoreRepository`, reguły bezpieczeństwa + testy w emulatorze, migracja danych lokalnych za zgodą użytkownika, bezpieczne przełączanie repozytoriów i test z drugim urządzeniem.
+1. Firebase i Auth (wykonane).
+2. Security Rules i testy Emulator Suite (wykonane).
+3. Weryfikacja allowlisty/membership w kliencie.
+4. Implementacja `FirestoreRepository` i wspólnego modelu subskrypcji.
+5. Bezpieczne przełączanie repozytoriów/cache.
+6. Migracja Dexie → Firestore z porcjowaniem i checkpointami.
+7. Testy na dwóch urządzeniach.
+8. Konfiguracja wdrożenia.
 
 **Docelowy przepływ:**
 
-1. Start aplikacji: stan logowania określa aktywny repozytorium. Domyślnie i dla użytkownika niezalogowanego aktywny jest `DexieRepository`.
-2. Po kliknięciu logowania Google aplikacja pobiera profil, sprawdza `email_verified` oraz dokładne dopasowanie adresu do centralnej allowlisty dwóch rzeczywistych adresów skonfigurowanych przez właściciela.
-3. Dopiero po pozytywnej weryfikacji i potwierdzeniu członkostwa w gospodarstwie aktywowany jest `FirestoreRepository`. Konto spoza allowlisty jest wylogowywane i pokazuje komunikat o braku dostępu; UI nie uruchamia odczytu ani zapisu Firestore dla tego konta.
-4. Przy zalogowaniu użytkownik może świadomie zdecydować o migracji lokalnej listy Dexie do gospodarstwa. Operacja jest merge'em po `id` i znormalizowanej nazwie wg FR-1a i musi potwierdzić sukces przed odłączeniem danych źródłowych.
-5. Wylogowanie odłącza aktywne repozytorium i przywraca `DexieRepository` z listą lokalną. Dane Firestore nie są kopiowane do Dexie.
-6. Przełączanie sprawdza oczekujące operacje i stan synchronizacji. Użytkownik otrzymuje ostrzeżenie, jeżeli przełączenie mogłoby ukryć lub zagrozić utratą niezsynchronizowanych zmian. Nie dopuszcza się równoczesnego zapisu do Dexie i Firestore.
-7. Cache Firestore jest izolowany i weryfikowany wraz ze zmianą użytkownika lub gospodarstwa, aby po ponownym logowaniu nie zostały pokazane dane poprzedniego użytkownika lub gospodarstwa.
+1. Start aplikacji: Dexie jest repozytorium dla niezalogowanego użytkownika.
+2. Po Google Auth sprawdzany jest `email_verified`.
+3. Klient odczytuje własny `users/{uid}`; Security Rules dopuszczają odczyt wyłącznie dla użytkownika zweryfikowanego i obecnego na allowliście. Następnie potwierdzane jest członkostwo.
+4. Dopiero wtedy aktywuje się FirestoreRepository.
+5. Inicjalizacja sprawdza kategorie gospodarstwa i idempotentnie dodaje brakujące domyślne.
+6. Aplikacja proponuje migrację lokalnych danych Dexie; nie wykonuje jej bez zgody.
+7. Po migracji nowe zmiany trafiają do Firestore.
+8. Wylogowanie przywraca Dexie, bez kopiowania danych chmurowych.
+9. Przełączenie jest blokowane lub wymaga decyzji użytkownika, jeśli stan oczekujących zapisów nie jest bezpieczny.
 
-**Zabezpieczenia Firebase:**
+## 9. Strategia testów
 
-- `firestore.rules` domyślnie odmawia dostępu. Reguły wymagają uwierzytelnienia, `email_verified`, dokładnego dopasowania do allowlisty oraz potwierdzonego członkostwa gospodarstwa.
-- Użytkownik nieuprawniony nie może odczytać ani zapisać żadnego dokumentu gospodarstwa.
-- Testy emulatorowe obejmują oba dozwolone konta, konto spoza allowlisty, niezweryfikowany e-mail, obce gospodarstwo oraz odczyt/zapis bez logowania.
-- Dodatkowe funkcje blokujące `beforeUserCreated` i `beforeUserSignedIn` są opcjonalną warstwą Authentication; wymagają Identity Platform i mogą generować koszty. Nie zastępują Security Rules.
+- Jednostkowe: sortowanie, grupowanie, reset, import, normalizacja, duplikaty, sumowanie i konwersje.
+- Komponentowe: dodawanie, edycja, Toast pojedynczy (zastępowanie, X, timeout, restore).
+- Repozytoria: zgodność kontraktu Dexie/Firestore, mapowanie Timestamp, błędy, subskrypcje i cleanup.
+- Testy konfliktów:
+  - zmiana różnych pól przez dwa klienty zachowuje oba pola;
+  - zmiana tego samego pola rozstrzygana jest LWW;
+  - ponowne snapshoty nie uruchamiają automatycznego scalania duplikatów;
+  - potwierdzone scalenie aktualizuje wybrany dokument i soft-deletes drugi.
+- Migracja:
+  - pusta lista;
+  - tylko kategorie;
+  - produkty i soft-deleted;
+  - >500 operacji;
+  - awaria w środku migracji i wznowienie;
+  - ponowienie nie sumuje ponownie ilości;
+  - źródło Dexie pozostaje niezmienione.
+- Security Rules: dwa dozwolone konta, konto spoza allowlisty, niezweryfikowane konto, obce gospodarstwo, brak auth.
+- Ręcznie: dwa urządzenia, online/offline, wylogowanie i ponowne logowanie, brak przecieku danych.
 
-**Rekomendacja i ocena blokowania kont:**
+## 10. Workflow z Copilotem
 
-Rekomendacja na start: wdrożyć Google Auth, frontendową allowlistę i obowiązkowe Security Rules Firestore jako minimalny, wystarczający poziom dla tej małej aplikacji. Nie włączać blokujących funkcji Identity Platform od razu, dopóki nie zostaną przeanalizowane koszty i potrzeba blokowania konta już na etapie logowania. Ewentualne `beforeUserCreated`/`beforeUserSignedIn` mogą poprawić UX i zmniejszyć liczbę nieuprawnionych kont, ale nie są konieczne, gdy Firestore i React konsekwentnie odrzucają nieuprawnione żądania.
+1. Tryb Agent w Copilot Chat.
+2. Pracuj po jednym zadaniu z `docs/tasks.md`.
+3. Najpierw poproś o analizę aktualnego kodu i plan zmian; niech Copilot poczeka na akceptację.
+4. Nie implementuj przyszłych zadań „przy okazji”.
+5. Po zmianach: `npm run lint`, `npm run typecheck`, `npm test` i testy emulatora, jeśli dotyczą Firebase.
+6. Przejrzyj diff i aktualizuj status zadania tylko po spełnieniu Definition of Done.
+7. Dokumentacja ma odzwierciedlać rzeczywisty kod i konfigurację, nie planowany stan.
 
-**Wynik:** Ty i żona na jednej liście, bez logowania wymagającego Firebase dla trybu lokalnego i z serwerowym ograniczeniem dostępu.
+## 11. Wdrożenie
 
-### Faza 5 — Utrzymanie
-
-Backup JSON, drobne poprawki, aktualizacja zależności raz na jakiś czas.
-
-## 5. Strategia testów
-
-- **Jednostkowe (Vitest):** `sort`, `group`, `reset`, walidacja importu, normalizacja nazw, wykrywanie duplikatów, sumowanie i przeliczanie jednostek. Testy sortowania obejmują kategorię z nazwami rosnąco, cztery kierunki globalnego sortowania po nazwie/czasie niezależnie od kategorii i pozycję kupionych produktów na końcu.
-- **Komponentowe (RTL):** dodanie produktu, odznaczenie, dialog resetu z cofnięciem, pojedynczy Toast cofania usunięcia (zastępowanie, X, timeout, zachowanie danych oraz szybkie przywracanie).
-- **Regresja UI:** globalne i pojedyncze zwijanie kategorii, zawsze widoczne pola dodawania, sukces/błąd edycji, wielokrotne dodawanie i edycja.
-- **Obciążenie:** renderowanie i stabilność zapisów dla 100, 300 i 500 produktów.
-- **Ręczne na telefonie:** checklista z `tasks.md` (offline, instalacja, klawiatura mobilna).
-- **Faza sync:** Firebase Emulator Suite dla reguł i repozytorium.
-- **Faza sync:** testy UI i repozytorium dla wyboru Dexie/Firestore, wylogowania i ponownego logowania, migracji za zgodą oraz oczekujących/odłączonych operacji.
-- **Security Rules:** testy emulatorowe allowlisty, `email_verified`, członkostwa gospodarstwa i braku uwierzytelnienia; testy z obcym gospodarstwem i próbami obejścia.
-
-## 6. System wizualny i responsywność
-
-- Tailwind CSS pozostaje źródłem klas layoutu i stanu; wspólne wartości kontrolki, promienia i odstępów są zdefiniowane jako tokeny CSS w `src/index.css`.
-- Widok bazuje na mobile-first: 320 px jest najmniejszą obsługiwaną szerokością, a kontrolki zachowują min. 44 px wysokości.
-- Lista używa elastycznych i responsywnych układów, bez stałych szerokości wymuszających overflow. Nazwa produktu zajmuje główną kolumnę, a ilość oraz akcje przenoszą się na drugi poziom na małym ekranie.
-- Formularz tworzenia i edycji jest realizowany przez jeden komponent `ProductFormModal` w trybie `create` lub `edit`. FAB w `CreateItemModal` otwiera formularz tworzenia i pozostaje nad przewijaną listą.
-- Modal dodawania używa opcji `closeOnBackdrop=false` i `closeOnEscape=false`; może zostać zamknięty przyciskiem X albo `Zamknij`. Modal edycji zachowuje domyślne zamykanie backdropem i Escape.
-- Po zapisie formularz usuwa tylko nazwę, zachowuje ilość, jednostkę i kategorię oraz ponownie skupia pole nazwy. Zapis jest blokowany podczas oczekującego `upsert/bulkApply`.
-- Formularz tworzenia zachowuje stan `recurring` dla kolejnych produktów dodawanych bez zamknięcia modala.
-- Opcja `recurring` pozostaje w sekcji „Szczegóły produktu” i jest dostępna po jej rozwinięciu; sekcja ma ograniczoną wysokość i przewijanie na małym ekranie.
-- `Dialog` dodawania może używać pozycjonowania `top`; na telefonie panel jest przy górnej krawędzi, na większych ekranach pozostaje wyśrodkowany.
-- `ModalSurface` dostosowuje maksymalną wysokość panelu do `visualViewport.height` i obsługuje zmianę wysokości oraz przewijanie zawartości przy klawiaturze ekranowej.
-- Formularz edycji używa tego samego `ProductFormModal` z pozycjonowaniem `top`; inicjalizacja odtwarza dane aktualnego produktu, a zapis zamyka modal tylko po udanym promise repozytorium.
-- Formularz tworzenia i edycji używa `type="search"` dla pól nazwy i ilości, z `enterKeyHint="done"` oraz `autoCapitalize="sentences"`; ilość zachowuje `inputMode="decimal"`. Te ustawienia ograniczają pasek autouzupełniania nad klawiaturą, ale system lub przeglądarka mogą go nadal wyświetlić.
-- Dolny wiersz formularza ma przyciski `Zapisz` po lewej i `Zamknij` po prawej. Obszar pól przewija się niezależnie od tego wiersza, który pozostaje widoczny przy zmianie wysokości `Visual Viewport`.
-- Operacje zapisujące mają ref-blokadę przed stanem React oraz `try/catch/finally`, aby uniknąć wielokrotnego wywołania i pozostawienia `saving`.
-- Sortowanie realizuje czysta funkcja `sortItems`: domyślny tryb kategorii zachowuje kolejność kategorii i sortuje produkty wewnątrz każdej z nich po nazwie rosnąco. Tryby nazwy i czasu sortują jedną globalną listę produktów niezależnie od kategorii, rosnąco lub malejąco. Dla sortowania nazwy/czasu UI ukrywa nagłówki kategorii. Produkty kupione pozostają na końcu listy globalnej lub swojej grupy w trybie kategorii; wybrany kierunek obowiązuje osobno wśród kupionych i niekupionych.
-- Widok listy musi dobierać prezentację do trybu sortowania: kategorie grupują tylko produkty w trybie kategorii, natomiast dla nazwy i czasu renderowane są pojedyncze, płaskie listy bez sekcji kategorii. Filtry i wyszukiwanie stosują się przed wyświetleniem wyników w każdym z widoków.
-- Wspólne komponenty `Button`, `Dialog`, `Sheet`, `ModalSurface` i `Toast` stanowią podstawę spójnych kształtów, focusów i stanów.
-- Toast cofania usunięcia korzysta ze wspólnego komponentu `Toast`, ale jest renderowany jako jeden stały overlay nad listą i modalami, z odstępem od safe area. Stan wskazuje dokładny usunięty rekord; nowe udane usunięcie zastępuje go, a jeden timer jest anulowany przy zamknięciu, przywracaniu, zastąpieniu i odmontowaniu. Subtelne animacje pojawienia/zniknięcia respektują `prefers-reduced-motion`; pasek postępu pozostaje czytelnym wskaźnikiem upływu czasu. Toasty cofania resetu i scalania zachowują dotychczasowe zachowanie.
-- Arkusze i dialogi mają ograniczoną wysokość viewportu, obsługiwać przewijanie pionowe i safe area.
-- Preferencje jasnego/ciemnego motywu są zachowane bez wprowadzania osobnych wariantów layoutu.
-
-## 7. Reset i transfer danych
-
-- Logika resetu miesięcznego znajduje się w czystej funkcji `src/lib/reset.ts`; tryb A odznacza aktywne produkty, tryb B odznacza stałe i soft-deletes jednorazowe.
-- Dialog `NewMonthDialog` potwierdza wybór i używa `bulkApply` przez `useActions`. Cofnięcie przywraca pełny stan produktów sprzed resetu przez około 10 s.
-- Eksport i import są prezentowane w dialogu `ImportExportDialog` dostępnym z menu. Eksport tworzy plik JSON zgodny z `ExportFile`.
-- Walidacja importu odbywa się w `src/lib/schema.ts` bez zmiany modelu i bez nowej zależności zewnętrznej.
-- Import zastępuje istniejące aktywne dane dopiero po wyborze „Zastąp”. Tryb „Scal” nie pokazuje dialogu duplikatów i używa normalizacji oraz `mergeQty` zgodnie z FR-1a.
-
-## 8. Workflow z Copilotem
-
-1. Tryb **Agent** w Copilot Chat; model wg uznania.
-2. Dla każdego zadania prompt:
-   > Zrealizuj zadanie T-0X z docs/tasks.md zgodnie z docs/spec.md i docs/plan.md. Najpierw przedstaw plan zmian i poczekaj na akceptację.
-3. Przeglądaj diff, uruchom `npm run lint && npm run typecheck && npm test`, sprawdź w przeglądarce, commit.
-4. Jeśli Copilot proponuje coś spoza specyfikacji — najpierw zaktualizuj spec, dopiero potem kod.
-5. Zadania z oznaczeniem 🔍 przejrzyj szczególnie uważnie (logika resetu, import, reguły Firestore).
-6. Opcjonalnie: zapisz powtarzalny prompt jako `.github/prompts/task.prompt.md`, by wywoływać go jedną komendą.
-
-## 9. Wdrożenie
-
-- Repo na GitHub → Cloudflare Pages (build: `npm run build`, output: `dist`).
-- Zmienne środowiskowe Firebase (`VITE_FIREBASE_*`) dodane w panelu hostingu (faza 4).
-- Każdy push do `main` = automatyczny deploy; gałąź robocza = podgląd.
+- GitHub → Cloudflare Pages (`npm run build`, output `dist`).
+- W hostingu skonfigurować wyłącznie wymagane `VITE_FIREBASE_*` wartości konfiguracyjne Firebase.
+- Nie dodawać `VITE_FIREBASE_ALLOWED_EMAIL_1/2`; allowlista jest w `config/access.allowedEmails` i egzekwowana przez Rules.
+- Domena musi być dodana do Firebase Auth Authorized domains.
