@@ -2,7 +2,6 @@ import type { Auth, User } from 'firebase/auth'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isFirebaseConfigured } from '../../data/firebaseConfig'
 import { strings } from '../../lib/strings'
-import { isAllowedEmail, isAllowlistConfigured } from './authConfig'
 
 export interface AuthenticatedUser {
   email: string
@@ -51,12 +50,6 @@ function getAuthErrorMessage(
 function getAccessError(user: User): string | null {
   if (!user.emailVerified) {
     return strings.authEmailNotVerified
-  }
-  if (!isAllowlistConfigured()) {
-    return strings.authAllowlistNotConfigured
-  }
-  if (!isAllowedEmail(user.email)) {
-    return strings.authNotAllowed
   }
 
   return null
