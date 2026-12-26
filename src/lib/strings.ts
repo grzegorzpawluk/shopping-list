@@ -53,6 +53,45 @@ export const strings = {
   resetCompleted: 'Zresetowano listę miesiąca.',
   resetFailed: 'Nie udało się zresetować listy.',
   moreActions: 'Więcej działań',
+  sharedList: 'Wspólna lista',
+  localListLabel: 'Lokalna',
+  sharedListLocalDescription: 'Lista jest zapisywana na tym urządzeniu',
+  checkingAccount: 'Sprawdzanie konta…',
+  signIn: 'Zaloguj się',
+  signOut: 'Wyloguj się',
+  enableSharedListTitle: 'Włącz wspólną listę',
+  sharedListLoginDescription:
+    'Po ukończeniu konfiguracji logowanie pozwoli korzystać z tej samej listy na dwóch urządzeniach. Obecnie dane pozostają lokalne.',
+  sharedListLocalUseDescription:
+    'Bez logowania nadal możesz korzystać z aplikacji lokalnie.',
+  continueWithGoogle: 'Kontynuuj z Google',
+  signingIn: 'Logowanie…',
+  signOutConfirmationTitle: 'Wylogować się?',
+  signOutConfirmation:
+    'Po wylogowaniu aplikacja będzie korzystać z lokalnej listy zapisywanej w Dexie. Współdzielona lista nie jest jeszcze uruchomiona, więc obecne dane pozostaną lokalne.',
+  signingOut: 'Wylogowywanie…',
+  authOffline: 'Połącz się z internetem, aby zalogować się przez Google.',
+  authNetworkError:
+    'Nie udało się połączyć z usługą logowania. Sprawdź połączenie z internetem i spróbuj ponownie.',
+  authUnauthorizedDomain:
+    'Ta domena nie jest dozwolona w ustawieniach Firebase Authentication.',
+  authGoogleProviderUnavailable:
+    'Logowanie przez Google nie jest włączone w projekcie Firebase.',
+  authPopupBlocked:
+    'Przeglądarka zablokowała okno logowania. Zezwól na wyskakujące okna i spróbuj ponownie.',
+  authPopupClosed:
+    'Okno logowania Google zostało zamknięte przed zakończeniem.',
+  authEmailNotVerified:
+    'Ten adres e-mail nie jest zweryfikowany. Zweryfikuj go i zaloguj się ponownie.',
+  authAllowlistNotConfigured:
+    'Uzupełnij VITE_FIREBASE_ALLOWED_EMAIL_1 i VITE_FIREBASE_ALLOWED_EMAIL_2 w pliku .env.local.',
+  authNotAllowed: 'To konto nie ma dostępu do wspólnej listy.',
+  authAutomaticSignOutFailed:
+    'Nie udało się automatycznie wylogować tego konta. Wspólna lista pozostaje niedostępna.',
+  authFailed: 'Nie udało się zalogować. Spróbuj ponownie.',
+  authSignOutFailed: 'Nie udało się wylogować. Spróbuj ponownie.',
+  authSignedInLocalNotice:
+    'Zalogowano konto, ale współdzielona lista wymaga jeszcze repozytorium i gospodarstwa. Dane pozostają lokalne.',
   collapseAllCategories: 'Zwiń wszystkie',
   expandAllCategories: 'Rozwiń wszystkie',
   decreaseQuantity: (name: string) => `Zmniejsz ilość produktu ${name}`,
