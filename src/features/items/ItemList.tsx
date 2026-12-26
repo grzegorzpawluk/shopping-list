@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/Button'
+import { Dialog } from '../../components/Dialog'
 import { Toast } from '../../components/Toast'
 import type { Item } from '../../data/types'
 import type { ListRepository } from '../../data/repository'
@@ -12,6 +13,7 @@ import { CategoryManager } from '../categories/CategoryManager'
 import { useCategories } from '../categories/hooks/useCategories'
 import { NewMonthDialog } from '../reset/NewMonthDialog'
 import { ImportExportDialog } from '../transfer/ImportExportDialog'
+import { useAuth } from '../sync/useAuth'
 import { ProductFormModal } from './ProductFormModal'
 import { useItems } from './hooks/useItems'
 
@@ -181,11 +183,14 @@ export function ItemList({ repository }: ItemListProps) {
   const { data: items, hasError, isLoading } = useItems(repository)
   const categoriesQuery = useCategories(repository)
   const actions = useActions(repository)
+  const auth = useAuth()
   const [actionError, setActionError] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false)
   const [newMonthOpen, setNewMonthOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
+  const [loginDialogOpen, setLoginDialogOpen] = useState(false)
+  const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<string>>(
     () => new Set(),
@@ -474,37 +479,148 @@ export function ItemList({ repository }: ItemListProps) {
             ⋮
           </Button>
           {actionsMenuOpen && (
-            <div className="absolute right-0 z-20 mt-1 w-52 rounded-[var(--ui-control-radius)] border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-              <button
-                className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
-                onClick={() => {
-                  setCategoryManagerOpen(true)
-                  setActionsMenuOpen(false)
-                }}
-                type="button"
+            <div className="absolute right-0 z-20 mt-1 max-h-[min(80dvh,36rem)] w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-[var(--ui-control-radius)] border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+              <div>
+                <button
+                  className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    setCategoryManagerOpen(true)
+                    setActionsMenuOpen(false)
+                  }}
+                  type="button"
+                >
+                  {strings.categoryManager}
+                </button>
+                <button
+                  className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    setNewMonthOpen(true)
+                    setActionsMenuOpen(false)
+                  }}
+                  type="button"
+                >
+                  {strings.newMonthMenu}
+                </button>
+                <button
+                  className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                  onClick={() => {
+                    setTransferOpen(true)
+                    setActionsMenuOpen(false)
+                  }}
+                  type="button"
+                >
+                  {strings.transferTitle}
+                </button>
+              </div>
+              <section
+                aria-labelledby="shared-list-heading"
+                className="mt-1 border-t border-slate-200 px-2 pb-1 pt-3 dark:border-slate-700"
               >
-                {strings.categoryManager}
-              </button>
-              <button
-                className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
-                onClick={() => {
-                  setNewMonthOpen(true)
-                  setActionsMenuOpen(false)
-                }}
-                type="button"
-              >
-                {strings.newMonthMenu}
-              </button>
-              <button
-                className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
-                onClick={() => {
-                  setTransferOpen(true)
-                  setActionsMenuOpen(false)
-                }}
-                type="button"
-              >
-                {strings.transferTitle}
-              </button>
+                <div className="flex items-center justify-between gap-2">
+                  <h3
+                    className="flex min-w-0 items-center gap-2 text-sm font-semibold"
+                    id="shared-list-heading"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      className="h-5 w-5 shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="1.7"
+                      viewBox="0 0 24 24"
+                    >
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                      <circle cx="10" cy="7" r="4" />
+                      <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                    <span className="truncate">{strings.sharedList}</span>
+                  </h3>
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {auth.status === 'loading'
+                      ? strings.checkingAccount
+                      : strings.localListLabel}
+                  </span>
+                </div>
+                {auth.status === 'authenticated' ? (
+                  <>
+                    <p className="mt-2 break-all text-xs text-slate-700 dark:text-slate-300">
+                      {auth.user.email}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                      {strings.authSignedInLocalNotice}
+                    </p>
+                    <button
+                      className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700 dark:hover:bg-slate-800"
+                      onClick={() => {
+                        setSignOutDialogOpen(true)
+                        setLoginDialogOpen(false)
+                        setActionsMenuOpen(false)
+                        auth.clearError()
+                      }}
+                      type="button"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.8"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M10 17l5-5-5-5M15 12H3" />
+                        <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+                      </svg>
+                      {strings.signOut}
+                    </button>
+                  </>
+                ) : auth.status === 'loading' ? (
+                  <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                    {strings.sharedListLocalDescription}
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                      {strings.sharedListLocalDescription}
+                    </p>
+                    <button
+                      className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700 dark:hover:bg-slate-800"
+                      onClick={() => {
+                        auth.clearError()
+                        setLoginDialogOpen(true)
+                        setActionsMenuOpen(false)
+                      }}
+                      type="button"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.8"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M10 17l5-5-5-5M15 12H3" />
+                        <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+                      </svg>
+                      {strings.signIn}
+                    </button>
+                  </>
+                )}
+                {auth.error && (
+                  <p
+                    className="mt-2 text-xs text-red-700 dark:text-red-300"
+                    role="alert"
+                  >
+                    {auth.error}
+                  </p>
+                )}
+              </section>
             </div>
           )}
         </div>
@@ -768,6 +884,90 @@ export function ItemList({ repository }: ItemListProps) {
           open={categoryManagerOpen}
           repository={repository}
         />
+      )}
+      {loginDialogOpen && auth.status !== 'authenticated' && (
+        <Dialog
+          onClose={() => {
+            setLoginDialogOpen(false)
+            auth.clearError()
+          }}
+          open={loginDialogOpen}
+          title={strings.enableSharedListTitle}
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300">
+              {strings.sharedListLoginDescription}
+            </p>
+            <p className="text-sm text-slate-700 dark:text-slate-300">
+              {strings.sharedListLocalUseDescription}
+            </p>
+            <Button
+              className="w-full"
+              disabled={auth.isBusy}
+              onClick={() => void auth.signInWithGoogle()}
+            >
+              {auth.isBusy ? strings.signingIn : strings.continueWithGoogle}
+            </Button>
+            {auth.error && (
+              <p
+                className="text-sm text-red-700 dark:text-red-300"
+                role="alert"
+              >
+                {auth.error}
+              </p>
+            )}
+          </div>
+        </Dialog>
+      )}
+      {signOutDialogOpen && (
+        <Dialog
+          onClose={() => {
+            setSignOutDialogOpen(false)
+            auth.clearError()
+          }}
+          open={signOutDialogOpen}
+          title={strings.signOutConfirmationTitle}
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300">
+              {strings.signOutConfirmation}
+            </p>
+            {auth.error && (
+              <p
+                className="text-sm text-red-700 dark:text-red-300"
+                role="alert"
+              >
+                {auth.error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                disabled={auth.isBusy}
+                onClick={() => {
+                  setSignOutDialogOpen(false)
+                  auth.clearError()
+                }}
+                variant="secondary"
+              >
+                {strings.cancel}
+              </Button>
+              <Button
+                disabled={auth.isBusy}
+                onClick={() => {
+                  void auth.signOut().then((signedOut) => {
+                    if (signedOut) {
+                      setSignOutDialogOpen(false)
+                      setLoginDialogOpen(false)
+                    }
+                  })
+                }}
+                variant="danger"
+              >
+                {auth.isBusy ? strings.signingOut : strings.signOut}
+              </Button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </section>
   )

@@ -12,10 +12,16 @@ import { ShoppingListDatabase } from '../../data/db'
 import { DexieRepository } from '../../data/dexieRepository'
 import type { Item } from '../../data/types'
 import { strings } from '../../lib/strings'
+import { useAuth } from '../sync/useAuth'
 import { ItemList } from './ItemList'
+
+vi.mock('../sync/useAuth', () => ({
+  useAuth: vi.fn(),
+}))
 
 let database: ShoppingListDatabase
 let repository: DexieRepository
+let authState: ReturnType<typeof useAuth>
 
 const baseItem: Item = {
   id: 'item-1',
@@ -28,6 +34,18 @@ const baseItem: Item = {
   createdAt: 1,
   updatedAt: 1,
   deletedAt: null,
+}
+
+function createLocalAuthState(): ReturnType<typeof useAuth> {
+  return {
+    status: 'local',
+    user: null,
+    error: null,
+    isBusy: false,
+    clearError: vi.fn(),
+    signInWithGoogle: vi.fn(async () => undefined),
+    signOut: vi.fn(async () => true),
+  }
 }
 
 async function saveItem(overrides: Partial<Item> = {}): Promise<Item> {
@@ -58,6 +76,8 @@ class SlowDexieRepository extends DexieRepository {
 }
 
 beforeEach(async () => {
+  authState = createLocalAuthState()
+  vi.mocked(useAuth).mockReturnValue(authState)
   database = new ShoppingListDatabase(
     `shopping-list-items-${Date.now()}-${Math.random()}`,
   )
@@ -72,6 +92,75 @@ afterEach(async () => {
 })
 
 describe('ItemList', () => {
+  it('shows local account details and opens the Google sign-in dialog from the menu', async () => {
+    const user = userEvent.setup()
+    render(<ItemList repository={repository} />)
+    await screen.findByText(strings.emptyList)
+
+    await user.click(screen.getByRole('button', { name: strings.moreActions }))
+    expect(screen.getByText(strings.sharedList)).toBeInTheDocument()
+    expect(screen.getByText(strings.localListLabel)).toBeInTheDocument()
+    expect(
+      screen.getByText(strings.sharedListLocalDescription),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: strings.signIn }))
+    expect(
+      screen.getByRole('dialog', { name: strings.enableSharedListTitle }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(strings.sharedListLoginDescription),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(strings.sharedListLocalUseDescription),
+    ).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole('button', { name: strings.continueWithGoogle }),
+    )
+    expect(authState.signInWithGoogle).toHaveBeenCalledOnce()
+  })
+
+  it('shows an authenticated account as local until the shared repository exists', async () => {
+    const user = userEvent.setup()
+    authState = {
+      status: 'authenticated',
+      user: { email: 'owner@example.test' },
+      error: null,
+      isBusy: false,
+      clearError: vi.fn(),
+      signInWithGoogle: vi.fn(async () => undefined),
+      signOut: vi.fn(async () => true),
+    }
+    vi.mocked(useAuth).mockReturnValue(authState)
+    render(<ItemList repository={repository} />)
+    await screen.findByText(strings.emptyList)
+
+    await user.click(screen.getByRole('button', { name: strings.moreActions }))
+    expect(screen.getByText('owner@example.test')).toBeInTheDocument()
+    expect(screen.getByText(strings.localListLabel)).toBeInTheDocument()
+    expect(screen.queryByText('Współdzielona')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(strings.authSignedInLocalNotice),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: strings.signOut }))
+    expect(
+      screen.getByRole('dialog', { name: strings.signOutConfirmationTitle }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(strings.signOutConfirmation)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: strings.signOut }))
+
+    await waitFor(() => {
+      expect(authState.signOut).toHaveBeenCalledOnce()
+      expect(
+        screen.queryByRole('dialog', {
+          name: strings.signOutConfirmationTitle,
+        }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
   it('shows an empty state when there are no active products', async () => {
     render(<ItemList repository={repository} />)
 

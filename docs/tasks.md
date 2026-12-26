@@ -65,8 +65,8 @@ Oznaczaj `[x]` po spełnieniu Definition of Done (spec, pkt 12).
 
 ## Faza 4 — Synchronizacja
 
-- [ ] **T-30** Konfiguracja Firebase: projekt (plan Spark), aplikacja webowa, włączone Auth (Google) i Firestore, `.env.local`, Firebase Emulator Suite lokalnie. Nie konfigurować rzeczywistego środowiska jako część zadań dokumentacyjnych.
-- [ ] **T-31** Logowanie przez Google i allowlista: hook `useAuth`, ekran „Zaloguj", wylogowanie, sprawdzenie `email_verified` i dokładnego dopasowania do dwóch adresów w jednym centralnym miejscu konfiguracji (bez fikcyjnych adresów). Aplikacja musi nadal działać w trybie lokalnym bez logowania. FR-14.
+- [x] **T-30** Konfiguracja Firebase: projekt (plan Spark), aplikacja webowa, włączone Auth (Google) i Firestore, `.env.local`, Firebase Emulator Suite lokalnie. Nie konfigurować rzeczywistego środowiska jako część zadań dokumentacyjnych.
+- [x] **T-31** Logowanie przez Google i allowlista: hook `useAuth`, ekran „Zaloguj", wylogowanie, sprawdzenie `email_verified` i dokładnego dopasowania do dwóch adresów w jednym centralnym miejscu konfiguracji (`VITE_FIREBASE_ALLOWED_EMAIL_1/2`; bez fikcyjnych adresów). Aplikacja musi nadal działać w trybie lokalnym bez logowania. FR-14.
 - [ ] **T-31a** Weryfikacja uprawnień i blokada UI: konto spoza allowlisty lub z niezweryfikowanym e-mailem zostaje wylogowane z czytelnym komunikatem; nie uruchamia `FirestoreRepository`, nie może zostać członkiem gospodarstwa ani zobaczyć danych współdzielonych.
 - [ ] **T-32** Gospodarstwo: utworzenie, kod zaproszenia, dołączenie drugą osobą; obsłużyć członkostwo tylko dla osób uprawnionych allowlistą i zweryfikowanego adresu. FR-15.
 - [ ] **T-33** 🔍 Reguły bezpieczeństwa Firestore: domyślnie deny, wymagane uwierzytelnienie, `email_verified`, dokładna allowlista i członkostwo w gospodarstwie; ograniczenie odczytu i zapisu do własnego gospodarstwa. FR-14, FR-15.
