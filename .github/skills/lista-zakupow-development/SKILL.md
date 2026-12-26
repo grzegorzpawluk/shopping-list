@@ -3,118 +3,111 @@ name: lista-zakupow-development
 description: "Zasady pracy nad aplikacją Lista zakupów. Używaj przy implementacji funkcji, poprawianiu błędów, refaktoryzacji, testach i aktualizacji SDD w tym repozytorium."
 ---
 
-# Lista zakupów – zasady pracy nad projektem
+# Lista zakupów — zasady pracy
 
 ## Cel
 
-Rozwijaj istniejącą aplikację, a nie buduj równoległych rozwiązań. Priorytetem są: poprawność danych, prostota kodu, wygoda mobilna, niezawodność działania offline i łatwość dalszego utrzymania.
+Rozwijaj istniejącą aplikację, a nie buduj równoległe rozwiązania. Priorytety: poprawność danych, prostota kodu, wygoda mobilna, niezawodność offline i łatwość utrzymania.
 
-## 1. Najpierw poznaj istniejący projekt
+## 1. Dokumentacja i kontekst
+
+- Traktuj `docs/spec.md` jako źródło wymagań, `docs/plan.md` jako źródło decyzji technicznych, `docs/architecture.md` jako opis granic architektury, a `docs/tasks.md` jako źródło statusu i zakresu zadań.
+- Przed zadaniem przeczytaj tylko odpowiednie sekcje i pliki bezpośrednio związane z problemem. Nie czytaj ponownie całej dokumentacji przy każdej lokalnej poprawce.
+- Sprawdź rzeczywisty kod i testy. Dokumentacja docelowa nie dowodzi, że funkcja została już zaimplementowana.
+- Przy sprzeczności między dokumentami a kodem opisz rozbieżność. Jeśli wpływa na dane, bezpieczeństwo, zachowanie lub architekturę, zapytaj przed zmianą.
+
+## 2. Poznaj istniejące rozwiązanie
 
 Przed zmianami:
 - Przejrzyj odpowiednie komponenty, hooki, serwisy, repozytoria, typy i testy.
-- Odszukaj istniejące rozwiązanie realizujące podobną funkcję. Rozszerz je, jeśli to możliwe, zamiast tworzyć drugi mechanizm.
-- Sprawdź aktualną dokumentację SDD i konwencje projektu.
-- Ustal rzeczywisty przepływ danych i odpowiedzialności komponentów. Nie wnioskuj o architekturze wyłącznie na podstawie nazw plików.
-- Jeśli istnieje niejasność, która może prowadzić do utraty danych, zmiany zachowania lub dużej przebudowy, zadaj jedno konkretne pytanie przed implementacją. W pozostałych przypadkach przyjmij najprostsze rozwiązanie zgodne z projektem.
+- Odszukaj istniejące rozwiązanie podobnej funkcji i rozszerz je, jeśli to możliwe.
+- Ustal rzeczywisty przepływ danych i odpowiedzialności. Nie wnioskuj o architekturze wyłącznie na podstawie nazw plików.
+- Nie wykonuj szerokiego audytu całej aplikacji przy małej, lokalnej zmianie.
 
-Nie wykonuj szerokiego audytu całej aplikacji przy małej, lokalnej zmianie. Analizuj zakres potrzebny do bezpiecznej realizacji zadania.
-
-## 2. Rozszerzaj zamiast dublować
+## 3. Rozszerzaj zamiast dublować
 
 - Korzystaj z istniejących komponentów, hooków, utili, serwisów, repozytoriów, typów i systemów powiadomień.
-- Jeśli podobna funkcja już istnieje, rozszerz ją lub uogólnij. Nie twórz drugiej implementacji o tej samej odpowiedzialności.
+- Nie twórz drugiej implementacji o tej samej odpowiedzialności.
 - Nie duplikuj formularzy, walidacji, logiki zapisu, timerów, obsługi modali ani stylów bez uzasadnienia.
-- Wspólny interfejs nie wymaga łączenia odrębnej logiki biznesowej. Zachowuj rozdział odpowiedzialności.
-- Nie dodawaj zależności, bibliotek, warstw abstrakcji ani nowych wzorców architektonicznych, jeśli problem można rozwiązać prostszym sposobem.
+- Wspólny interfejs nie wymaga łączenia odrębnej logiki biznesowej.
+- Nie dodawaj zależności, abstrakcji ani warstw architektonicznych, jeśli problem można rozwiązać prościej.
 - Nie zmieniaj nazw, struktur danych ani publicznych interfejsów bez potrzeby.
 - Usuwaj stary kod dopiero po potwierdzeniu, że nie jest już używany.
 
-## 3. Ochrona istniejących funkcji i danych
+## 4. Ochrona funkcji i danych
 
-Traktuj poniższe obszary jako istotne wymagania projektu. Zweryfikuj ich aktualną implementację przed ingerencją:
-- aplikacja React + TypeScript + Vite,
-- PWA i obsługa offline,
-- lokalne przechowywanie danych przez Dexie / IndexedDB,
-- obecny model produktów, kategorii i operacji na liście,
-- hosting Cloudflare Workers,
-- planowana w przyszłości synchronizacja między użytkownikami przez Firebase/Firestore.
+Traktuj jako istotne obszary projektu:
+- React + TypeScript + Vite;
+- PWA i obsługa offline;
+- Dexie / IndexedDB;
+- model produktów i kategorii;
+- hosting Cloudflare;
+- planowana synchronizacja Firebase / Firestore.
 
 Zasady:
 - Nie usuwaj ani nie osłabiaj działania offline.
-- Nie zmieniaj warstwy przechowywania danych ani modelu danych, jeśli zadanie tego nie wymaga.
-- Nie wdrażaj Firebase/Firestore ani innych przyszłych funkcji, dopóki użytkownik wyraźnie o to nie poprosi.
+- Nie zmieniaj warstwy przechowywania ani modelu danych, jeśli zadanie tego nie wymaga.
+- Nie wdrażaj przyszłych funkcji Firebase/Firestore, dopóki użytkownik wyraźnie o to nie poprosi.
 - Zachowuj identyfikatory i istniejące dane. Migracje wymagają uzasadnienia i bezpiecznej ścieżki.
 - Uwzględniaj błędy asynchroniczne, szybkie powtórne kliknięcia, stan ładowania, anulowanie i sprzątanie timerów/listenerów.
-- Nie uznawaj operacji za udaną przed potwierdzeniem jej powodzenia.
+- Nie uznawaj operacji za udaną przed potwierdzeniem powodzenia.
+- Nie wykonuj deployu ani zmian w Firebase Console bez wyraźnego polecenia.
 
-## 4. UX – mobile first
+## 5. UX — mobile first
 
-Aplikacja jest używana głównie na telefonach, często jedną ręką i w warunkach sklepowych.
+Aplikacja jest używana głównie na telefonach, często jedną ręką i w sklepie.
 
-Przy każdej zmianie interfejsu:
-- Sprawdź małe ekrany i obsługę dotykową.
-- Zadbaj o widoczność ważnych kontrolek przy otwartej klawiaturze ekranowej.
-- Nie pozwól, aby klawiatura zasłaniała przyciski lub pola, do których użytkownik musi mieć dostęp.
-- Oddziel przewijanie treści formularza od stałych przycisków, jeśli wymaga tego układ.
-- Unikaj niepotrzebnych animacji i nadmiernie rozbudowanych komunikatów.
-- Zachowuj spójność z istniejącym designem.
-- Nie zmieniaj zachowania desktopowego bez potrzeby, ale nie pogarszaj go przy poprawkach mobilnych.
+Przy zmianach interfejsu:
+- sprawdź małe ekrany i obsługę dotykową;
+- zadbaj o widoczność kontrolek przy otwartej klawiaturze ekranowej;
+- oddziel przewijanie treści formularza od stałych przycisków, jeśli wymaga tego układ;
+- unikaj niepotrzebnych animacji i nadmiernie rozbudowanych komunikatów;
+- zachowuj spójność z istniejącym designem i nie pogarszaj obsługi desktopowej.
 
-## 5. Dokumentacja SDD – aktualizuj istniejącą, nie twórz duplikatów
+## 6. Dokumentacja SDD
 
-Aktualizacja SDD jest wymagana wtedy, gdy zadanie zmienia wymagania, zachowanie użytkownika, kryteria akceptacji, architekturę lub istotny przepływ danych.
+Aktualizuj istniejącą dokumentację, gdy zmieniają się wymagania, zachowanie użytkownika, kryteria akceptacji, architektura lub istotny przepływ danych.
 
-Zasady:
-- Najpierw znajdź właściwy istniejący dokument i jego sekcję.
-- Zaktualizuj istniejący zapis w odpowiednim miejscu.
-- Nie twórz nowego pliku, nowej specyfikacji, nowego rozdziału ani kopii wymagań, jeśli można dopisać lub poprawić istniejącą sekcję.
-- Nie dopisuj ogólników typu „zachować jakość”, „testować aplikację” ani powielonych kryteriów, które już są opisane.
+- Najpierw znajdź właściwy dokument i sekcję.
+- Nie twórz kopii wymagań ani nowej dokumentacji, jeśli istnieje odpowiednie miejsce.
 - Nie zmieniaj dokumentacji niezwiązanej z zadaniem.
-- Jeśli zmiana jest wyłącznie wewnętrzna i nie wpływa na wymagania ani zachowanie produktu, nie aktualizuj SDD na siłę.
-- Jeśli odpowiednia informacja nie ma jeszcze miejsca w dokumentacji, dodaj ją w najbardziej logicznym istniejącym dokumencie. Nowy dokument utwórz tylko wtedy, gdy obecna struktura naprawdę nie ma odpowiedniego miejsca.
-- Dokumentacja ma opisywać aktualny, docelowy stan po zmianie, a nie powtarzać historię implementacji.
+- Dokumentacja ma opisywać aktualny stan docelowy, a nie historię każdej zmiany w kodzie.
+- Zachowuj identyfikatory FR-x i T-xx.
+- Status zadania zmieniaj dopiero po spełnieniu kryteriów akceptacji.
 
-## 6. Sposób implementacji
+## 7. Sposób implementacji
 
 - Wprowadzaj najmniejszą kompletną zmianę rozwiązującą zgłoszony problem.
 - Nie refaktoryzuj niezwiązanych obszarów „przy okazji”.
-- Zachowuj istniejący styl kodu, nazewnictwo i konwencje.
+- Zachowuj styl kodu, nazewnictwo i konwencje projektu.
 - Preferuj czytelne rozwiązania nad nadmierną generycznością.
-- Dodawaj komentarze tylko tam, gdzie wyjaśniają nieoczywistą decyzję lub ograniczenie.
 - Nie maskuj błędów pustym `catch`, sztucznym timeoutem ani wymuszonym stanem sukcesu.
-- Przy problemach z pamięcią, współbieżnością lub stanem najpierw ustal przyczynę; nie zakładaj jej na podstawie objawów.
-- Nie zmieniaj konfiguracji PWA, Service Workera, cache ani routingu bez sprawdzenia wpływu na produkcję i offline.
+- Przy problemach z pamięcią, współbieżnością lub stanem najpierw ustal przyczynę.
 
-## 7. Testowanie – proporcjonalnie do zmiany
+### Planowanie a implementacja
 
-Po implementacji:
+- Małe, jednoznaczne zadanie: wykonaj je bez zbędnego etapu planowania.
+- Zmiana przekrojowa, ryzykowna, obejmująca dane, bezpieczeństwo, kontrakty lub architekturę: najpierw przedstaw krótki plan plików i ryzyk, a następnie poczekaj na akceptację.
+- Jeśli użytkownik wyraźnie prosi wyłącznie o analizę lub plan, nie modyfikuj kodu.
+
+## 8. Testowanie
+
 - Uruchom testy dotyczące zmienionego obszaru.
-- Uruchom lint i build, jeśli dostępne i uzasadnione.
-- Dodaj lub zaktualizuj testy dla nowego zachowania oraz istotnych przypadków brzegowych.
-- Sprawdź regresje w powiązanych funkcjach.
-- Nie twierdź, że coś zostało przetestowane, jeśli testu faktycznie nie wykonano.
-- Jeśli testu nie da się wykonać (np. wymaga fizycznego telefonu), opisz dokładnie, co użytkownik powinien sprawdzić ręcznie.
-- Nie dodawaj ciężkiego frameworka testowego dla pojedynczej drobnej zmiany.
+- Uruchom lint, typecheck i build, jeśli odpowiednie skrypty istnieją i są uzasadnione.
+- Dodaj lub zaktualizuj testy nowego zachowania i istotnych przypadków brzegowych.
+- Nie osłabiaj ani nie usuwaj testów tylko po to, aby uzyskać zielony wynik.
+- Nie twierdź, że test został wykonany, jeśli faktycznie go nie uruchomiono.
+- Jeśli testu nie da się wykonać, opisz, co należy sprawdzić ręcznie.
 
-## 8. Komunikacja i zakres odpowiedzi
+## 9. Komunikacja
 
-Użytkownik dostarcza konkretne zadanie. Traktuj je jako zakres prac, nie jako zaproszenie do ponownego projektowania całej aplikacji.
+Traktuj zadanie użytkownika jako zakres prac, nie zaproszenie do przeprojektowania aplikacji.
 
-- Nie powtarzaj w każdym zadaniu pełnego opisu technologii, architektury, offline, SDD i testów, jeśli te zasady są już w tym Skill.
-- Nie dodawaj do promptu długiej listy standardowych zadań niezwiązanych z konkretną zmianą.
-- Nie twórz formularzy, checklist ani rozbudowanych raportów, jeśli użytkownik o nie nie prosi.
-- Jeśli użytkownik prosi o przygotowanie promptu, przygotuj krótki, konkretny prompt opisujący: cel, oczekiwane zachowanie, ważne ograniczenia specyficzne dla zadania i ewentualne kryterium akceptacji. Pozostałe zasady wynikają z tego Skill.
-- Jeśli użytkownik prosi o implementację w repozytorium, wykonaj ją zgodnie z tym Skill, zamiast zwracać sam plan.
+- Nie powtarzaj pełnego opisu technologii, architektury, offline i testów w każdym poleceniu.
+- Nie dodawaj standardowych zadań niezwiązanych z konkretną zmianą.
+- Jeśli użytkownik prosi o prompt, przygotuj krótki prompt: cel, oczekiwane zachowanie, ograniczenia specyficzne dla zadania i kryterium akceptacji.
+- Po zakończeniu podaj zwięźle: co zmieniono, najważniejsze pliki, wykonane testy i ich wyniki oraz informację o aktualizacji SDD.
 
-Po zakończeniu prac podaj zwięźle:
-1. Co zmieniono.
-2. Najważniejsze pliki zmienione.
-3. Jakie testy faktycznie wykonano i ich wynik.
-4. Czy SDD zaktualizowano; jeśli nie, krótko dlaczego.
+## 10. Domyślna decyzja
 
-Nie dołączaj rozbudowanego raportu, jeśli zadanie było małe.
-
-## 9. Domyślna decyzja
-
-Gdy istnieje kilka poprawnych rozwiązań, wybierz najmniejsze i najbardziej zgodne z aktualną architekturą. Preferuj rozszerzenie istniejącego mechanizmu nad tworzenie nowego. Zachowuj działające funkcje i dane. Pytaj tylko wtedy, gdy brakująca decyzja istotnie wpływa na poprawność lub zakres prac.
+Gdy istnieje kilka poprawnych rozwiązań, wybierz najmniejsze i najbardziej zgodne z aktualną architekturą. Pytaj tylko wtedy, gdy brakująca decyzja istotnie wpływa na poprawność, bezpieczeństwo, dane lub zakres prac.
