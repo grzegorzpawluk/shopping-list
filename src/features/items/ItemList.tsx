@@ -1112,27 +1112,60 @@ export function ItemList({ repository }: ItemListProps) {
             auth.clearError()
           }}
           open={loginDialogOpen}
-          title={strings.enableSharedListTitle}
+          title={
+            auth.error === strings.authNotAllowed
+              ? strings.authAccessDeniedTitle
+              : strings.enableSharedListTitle
+          }
         >
           <div className="space-y-4">
-            <p className="text-sm text-slate-700 dark:text-slate-300">
-              {strings.sharedListLoginDescription}
-            </p>
-            <p className="text-sm text-slate-700 dark:text-slate-300">
-              {strings.sharedListLocalUseDescription}
-            </p>
+            {auth.error === strings.authNotAllowed ? (
+              <>
+                <p
+                  className="text-sm text-red-700 dark:text-red-300"
+                  role="alert"
+                >
+                  {strings.authAccessDeniedMessage}
+                </p>
+                <p className="text-sm text-slate-700 dark:text-slate-300">
+                  {strings.authAccessDeniedLocalDescription}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-slate-700 dark:text-slate-300">
+                  {strings.sharedListLoginDescription}
+                </p>
+                <p className="text-sm text-slate-700 dark:text-slate-300">
+                  {strings.sharedListLocalUseDescription}
+                </p>
+              </>
+            )}
             <Button
               className="w-full"
               disabled={auth.isBusy}
               onClick={() => void auth.signInWithGoogle()}
             >
-              {auth.isBusy ? strings.signingIn : strings.continueWithGoogle}
+              {auth.isBusy
+                ? strings.signingIn
+                : auth.error === strings.authNotAllowed
+                  ? strings.chooseAnotherGoogleAccount
+                  : strings.continueWithGoogle}
             </Button>
-            {auth.error && (
-              <p
-                className="text-sm text-red-700 dark:text-red-300"
-                role="alert"
+            {auth.error === strings.authNotAllowed && (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  setLoginDialogOpen(false)
+                  auth.clearError()
+                }}
+                variant="secondary"
               >
+                {strings.continueLocally}
+              </Button>
+            )}
+            {auth.error && auth.error !== strings.authNotAllowed && (
+              <p className="text-sm text-red-700 dark:text-red-300" role="alert">
                 {auth.error}
               </p>
             )}

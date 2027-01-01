@@ -16,6 +16,7 @@ type TestSnapshot = {
 const authMocks = vi.hoisted(() => {
   let listener: AuthStateListener | undefined
   const authInstance = {}
+  const setCustomParameters = vi.fn()
 
   return {
     getApps: vi.fn((): { name: string }[] => []),
@@ -47,7 +48,12 @@ const authMocks = vi.hoisted(() => {
     ),
     signInWithPopup: vi.fn(),
     signOut: vi.fn(async () => undefined),
-    GoogleAuthProvider: vi.fn(function GoogleAuthProvider() {}),
+    setCustomParameters,
+    GoogleAuthProvider: vi.fn(
+      class GoogleAuthProvider {
+        setCustomParameters = setCustomParameters
+      },
+    ),
     emitAuthState: (user: TestUser | null) => listener?.(user),
     clearAuthStateListener: () => {
       listener = undefined
@@ -193,6 +199,8 @@ describe('useAuth', () => {
       expect(result.current.error).toBe(strings.authNotAllowed)
       expect(authMocks.signOut).toHaveBeenCalledOnce()
     })
+    act(() => authMocks.emitAuthState(null))
+    expect(result.current.error).toBe(strings.authNotAllowed)
     expect(diagnostic).toHaveBeenCalledWith(
       'Firebase authentication/access verification failed',
       expect.objectContaining({
@@ -361,11 +369,22 @@ describe('useAuth', () => {
 
   it('reverifies membership after logout and a later login', async () => {
     configureFirebase()
+    authMocks.getDoc.mockImplementation(async (reference) =>
+      snapshot(
+        true,
+        reference.path === 'users/second'
+          ? 'household-second'
+          : 'household-first',
+      ),
+    )
     const { useAuth } = await import('./useAuth')
     const { result } = renderHook(() => useAuth())
     await waitFor(() =>
       expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
     )
+    await act(async () => {
+      await result.current.signInWithGoogle()
+    })
     act(() => authMocks.emitAuthState(createUser('first')))
     await waitFor(() => expect(result.current.status).toBe('authenticated'))
 
@@ -374,13 +393,36 @@ describe('useAuth', () => {
     })
     act(() => authMocks.emitAuthState(null))
     expect(result.current.status).toBe('local')
+    await act(async () => {
+      await result.current.signInWithGoogle()
+    })
     act(() => authMocks.emitAuthState(createUser('second')))
 
     await waitFor(() => {
       expect(result.current.status).toBe('authenticated')
       expect(result.current.user?.uid).toBe('second')
+      expect(result.current.user?.householdId).toBe('household-second')
     })
     expect(authMocks.getDoc).toHaveBeenCalledTimes(4)
+    expect(authMocks.GoogleAuthProvider).toHaveBeenCalledTimes(2)
+    expect(authMocks.setCustomParameters).toHaveBeenNthCalledWith(1, {
+      prompt: 'select_account',
+    })
+    expect(authMocks.setCustomParameters).toHaveBeenNthCalledWith(2, {
+      prompt: 'select_account',
+    })
+    expect(authMocks.doc.mock.calls).toEqual(
+      expect.arrayContaining([
+        [expect.anything(), 'users', 'second'],
+        [
+          expect.anything(),
+          'households',
+          'household-second',
+          'members',
+          'second',
+        ],
+      ]),
+    )
   })
 
   it('cancels a pending access check when sign-out starts', async () => {

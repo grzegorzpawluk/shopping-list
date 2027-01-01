@@ -224,6 +224,7 @@ export function useAuth() {
   const [isWaitingForSync, setIsWaitingForSync] = useState(false)
   const authRef = useRef<Auth | null>(null)
   const authChangeVersion = useRef(0)
+  const preserveAccessDeniedOnSignOut = useRef(false)
 
   useEffect(() => {
     if (!isFirebaseConfigured()) {
@@ -248,10 +249,15 @@ export function useAuth() {
 
           if (!user) {
             setAuthState({ status: 'local', user: null })
-            setError(null)
+            if (preserveAccessDeniedOnSignOut.current) {
+              preserveAccessDeniedOnSignOut.current = false
+            } else {
+              setError(null)
+            }
             return
           }
 
+          preserveAccessDeniedOnSignOut.current = false
           setAuthState({ status: 'loading', user: null })
           setError(null)
           const accessError = getAccessError(user)
@@ -309,15 +315,16 @@ export function useAuth() {
             ) {
               setAuthState({ status: 'local', user: null })
               setError(strings.authNotAllowed)
+              preserveAccessDeniedOnSignOut.current = true
               try {
                 await firebaseAuth.signOut(auth)
               } catch (signOutError: unknown) {
+                preserveAccessDeniedOnSignOut.current = false
                 if (isCurrent()) {
                   logFirebaseDiagnostic(
                     'auth.automatic-sign-out',
                     getErrorCode(signOutError),
                   )
-                  setError(strings.authAutomaticSignOutFailed)
                 }
               }
               return
@@ -352,6 +359,7 @@ export function useAuth() {
   }, [])
 
   const signInWithGoogle = useCallback(async () => {
+    preserveAccessDeniedOnSignOut.current = false
     setError(null)
     setIsBusy(true)
 
@@ -368,7 +376,9 @@ export function useAuth() {
         ])
       const { auth } = getFirebaseServices()
       authRef.current = auth
-      await signInWithPopup(auth, new GoogleAuthProvider())
+      const provider = new GoogleAuthProvider()
+      provider.setCustomParameters({ prompt: 'select_account' })
+      await signInWithPopup(auth, provider)
     } catch (signInError: unknown) {
       logFirebaseDiagnostic('auth.sign-in', getErrorCode(signInError))
       setError(getAuthErrorMessage(signInError))
@@ -382,6 +392,7 @@ export function useAuth() {
       signal?: AbortSignal,
       waitForRepositoryWrites?: () => Promise<void>,
     ): Promise<boolean> => {
+      preserveAccessDeniedOnSignOut.current = false
       setError(null)
       setIsBusy(true)
       setIsWaitingForSync(true)
@@ -469,7 +480,10 @@ export function useAuth() {
     [],
   )
 
-  const clearError = useCallback(() => setError(null), [])
+  const clearError = useCallback(() => {
+    preserveAccessDeniedOnSignOut.current = false
+    setError(null)
+  }, [])
 
   return {
     ...authState,

@@ -89,6 +89,13 @@ export const strings = {
   authEmailNotVerified:
     'Ten adres e-mail nie jest zweryfikowany. Zweryfikuj go i zaloguj się ponownie.',
   authNotAllowed: 'To konto nie ma dostępu do wspólnej listy.',
+  authAccessDeniedTitle: 'Brak dostępu do wspólnej listy',
+  authAccessDeniedMessage:
+    'To konto Google nie ma uprawnień do korzystania ze wspólnej listy zakupów.',
+  authAccessDeniedLocalDescription:
+    'Możesz nadal korzystać z aplikacji w trybie lokalnym na tym urządzeniu. Jeśli uważasz, że to pomyłka, skontaktuj się z administratorem aplikacji.',
+  chooseAnotherGoogleAccount: 'Wybierz inne konto Google',
+  continueLocally: 'Kontynuuj lokalnie',
   authVerificationUnavailable:
     'Nie można teraz sprawdzić dostępu do wspólnej listy. Konto pozostaje zalogowane, ale lista działa lokalnie. Spróbuj ponownie później.',
   authVerificationFailed:

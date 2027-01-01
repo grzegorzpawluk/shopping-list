@@ -201,13 +201,14 @@ Zaprojektuj mechanizm deterministycznych ID/checkpointów lub inny bezpieczny sp
 ## 7. Przełączanie repozytoriów i offline
 
 1. Start: Dexie dla niezalogowanego użytkownika.
-2. Google Auth: sprawdzenie `email_verified`.
-3. Odczyt `users/{uid}` i weryfikacja członkostwa gospodarstwa. Security Rules pośrednio egzekwują allowlistę z `config/access`.
-4. Dopiero po sukcesie aktywuj Firestore.
-5. Zatrzymaj poprzednie subskrypcje i nie renderuj danych starego repozytorium jako danych nowego.
-6. Wylogowanie: przełącz na Dexie; nie kopiuj Firestore do Dexie.
-7. Jeśli operacje są oczekujące lub stan synchronizacji jest nieznany, nie przełączaj po cichu. Pokaż stan i bezpieczną możliwość anulowania.
-8. Cache Firestore nie może być traktowany jako autoryzacja. Security Rules chronią serwer, a aplikacja musi kontrolować UI przy zmianie użytkownika/gospodarstwa.
+2. Przy każdym logowaniu Google umożliw wybór konta i sprawdź `email_verified`.
+3. Odczytaj `users/{uid}` i zweryfikuj członkostwo gospodarstwa. Security Rules pośrednio egzekwują allowlistę z `config/access`.
+4. Przy jednoznacznej odmowie dostępu pokaż komunikat o braku dostępu; zachowaj go przez automatyczne wylogowanie i pozwól kontynuować lokalnie albo wybrać inne konto. Błędy sieciowe i techniczne pozostaw w osobnej kategorii.
+5. Dopiero po sukcesie aktywuj Firestore.
+6. Zatrzymaj poprzednie subskrypcje i nie renderuj danych starego repozytorium jako danych nowego.
+7. Wylogowanie: przełącz na Dexie; nie kopiuj Firestore do Dexie.
+8. Jeśli operacje są oczekujące lub stan synchronizacji jest nieznany, nie przełączaj po cichu. Pokaż stan i bezpieczną możliwość anulowania.
+9. Cache Firestore nie może być traktowany jako autoryzacja. Security Rules chronią serwer, a aplikacja musi kontrolować UI przy zmianie użytkownika/gospodarstwa.
 
 ### T-34a — decyzje cyklu życia cache i offline
 

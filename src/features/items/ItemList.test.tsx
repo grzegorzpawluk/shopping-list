@@ -190,6 +190,89 @@ describe('ItemList', () => {
     expect(authState.signInWithGoogle).toHaveBeenCalledOnce()
   })
 
+  it('keeps an access-denied message visible and allows continuing with local data', async () => {
+    const user = userEvent.setup()
+    const existingItem = await saveItem()
+    const clearError = vi.fn()
+    authState = { ...authState, clearError }
+    vi.mocked(useAuth).mockReturnValue(authState)
+    const { rerender } = render(<ItemList repository={repository} />)
+
+    await screen.findByText(existingItem.name)
+    await user.click(screen.getByRole('button', { name: strings.moreActions }))
+    await user.click(screen.getByRole('button', { name: strings.signIn }))
+    authState = { ...authState, error: strings.authNotAllowed }
+    vi.mocked(useAuth).mockReturnValue(authState)
+    rerender(<ItemList repository={repository} />)
+
+    expect(
+      screen.getByRole('dialog', { name: strings.authAccessDeniedTitle }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(strings.authAccessDeniedMessage)).toHaveAttribute(
+      'role',
+      'alert',
+    )
+    expect(
+      screen.getByText(strings.authAccessDeniedLocalDescription),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: strings.chooseAnotherGoogleAccount,
+      }),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', {
+        name: strings.chooseAnotherGoogleAccount,
+      }),
+    )
+    expect(authState.signInWithGoogle).toHaveBeenCalledOnce()
+
+    const clearErrorCallsBeforeContinue = clearError.mock.calls.length
+    await user.click(
+      screen.getByRole('button', { name: strings.continueLocally }),
+    )
+
+    expect(
+      screen.queryByRole('dialog', { name: strings.authAccessDeniedTitle }),
+    ).not.toBeInTheDocument()
+    expect(clearError).toHaveBeenCalledTimes(
+      clearErrorCallsBeforeContinue + 1,
+    )
+    expect(await repository.getItems()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: existingItem.id, deletedAt: null }),
+      ]),
+    )
+  })
+
+  it('does not present a network error as an access denial', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<ItemList repository={repository} />)
+
+    await screen.findByText(strings.emptyList)
+    await user.click(screen.getByRole('button', { name: strings.moreActions }))
+    await user.click(screen.getByRole('button', { name: strings.signIn }))
+    authState = {
+      ...authState,
+      error: strings.authVerificationUnavailable,
+    }
+    vi.mocked(useAuth).mockReturnValue(authState)
+    rerender(<ItemList repository={repository} />)
+
+    expect(
+      screen.getByRole('dialog', { name: strings.enableSharedListTitle }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('dialog', { name: strings.authAccessDeniedTitle }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: strings.continueLocally }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      strings.authVerificationUnavailable,
+    )
+  })
+
   it('proposes merging synchronized duplicates and applies the merge only after confirmation', async () => {
     const user = userEvent.setup()
     const keep = await saveItem({
