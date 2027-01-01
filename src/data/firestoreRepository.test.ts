@@ -9,7 +9,8 @@ const firestoreMocks = vi.hoisted(() => ({
   onSnapshot: vi.fn(),
   unsubscribe: vi.fn(),
   batchSet: vi.fn(),
-  batchCommit: vi.fn(async () => undefined),
+  batchCommit: vi.fn(async (): Promise<void> => undefined),
+  waitForPendingWrites: vi.fn(async (): Promise<void> => undefined),
 }))
 
 vi.mock('firebase/firestore', () => ({
@@ -43,6 +44,7 @@ vi.mock('firebase/firestore', () => ({
     set: firestoreMocks.batchSet,
     commit: firestoreMocks.batchCommit,
   })),
+  waitForPendingWrites: firestoreMocks.waitForPendingWrites,
 }))
 
 const item: Item = {
@@ -130,5 +132,39 @@ describe('FirestoreRepository', () => {
 
     expect(firestoreMocks.batchSet).toHaveBeenCalledTimes(9)
     expect(firestoreMocks.batchCommit).toHaveBeenCalledOnce()
+  })
+
+  it('waits for all repository batches before checking Firestore writes', async () => {
+    let resolveFirstBatch!: () => void
+    firestoreMocks.batchCommit.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirstBatch = resolve
+        }),
+    )
+    const repository = new FirestoreRepository({} as never, 'household-1')
+    const bulkOperation = repository.bulkApply({
+      items: Array.from({ length: 451 }, (_, index) => ({
+        ...item,
+        id: `item-${index}`,
+      })),
+    })
+    await vi.waitFor(() =>
+      expect(firestoreMocks.batchCommit).toHaveBeenCalledOnce(),
+    )
+
+    let writesSettled = false
+    const writeBarrier = repository.waitForPendingWrites().then(() => {
+      writesSettled = true
+    })
+    await Promise.resolve()
+    expect(writesSettled).toBe(false)
+    expect(firestoreMocks.waitForPendingWrites).not.toHaveBeenCalled()
+
+    resolveFirstBatch()
+    await Promise.all([bulkOperation, writeBarrier])
+
+    expect(firestoreMocks.batchCommit).toHaveBeenCalledTimes(2)
+    expect(firestoreMocks.waitForPendingWrites).toHaveBeenCalledOnce()
   })
 })

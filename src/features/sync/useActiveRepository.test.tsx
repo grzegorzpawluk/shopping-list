@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listRepository } from '../../data/repositoryInstance'
 import { useActiveRepository } from './useActiveRepository'
@@ -42,6 +42,72 @@ describe('useActiveRepository', () => {
     )
     await waitFor(() =>
       expect(result.current).not.toBe(listRepository),
+    )
+  })
+
+  it('does not restore an old household repository after switching households', async () => {
+    let resolveFirst!: (firestore: { id: string }) => void
+    activeRepositoryMocks.getFirebaseFirestore
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve
+          }),
+      )
+      .mockResolvedValueOnce({ id: 'second-firestore' })
+    const householdAuth = (householdId: string): AuthState => ({
+      status: 'authenticated',
+      user: {
+        email: `${householdId}@example.test`,
+        uid: `${householdId}-uid`,
+        householdId,
+      },
+    })
+    const { result, rerender } = renderHook(
+      ({ auth }: { auth: AuthState }) => useActiveRepository(auth),
+      { initialProps: { auth: householdAuth('first') } },
+    )
+
+    await waitFor(() =>
+      expect(activeRepositoryMocks.getFirebaseFirestore).toHaveBeenCalledOnce(),
+    )
+    expect(result.current).toBe(listRepository)
+    rerender({ auth: householdAuth('second') })
+    await waitFor(() =>
+      expect(result.current).not.toBe(listRepository),
+    )
+    const secondRepository = result.current
+
+    await act(async () => {
+      resolveFirst({ id: 'first-firestore' })
+    })
+
+    expect(result.current).toBe(secondRepository)
+  })
+
+  it('reports Firestore initialization failures instead of silently falling back', async () => {
+    activeRepositoryMocks.getFirebaseFirestore.mockRejectedValueOnce({
+      code: 'unavailable',
+    })
+    const onError = vi.fn()
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const auth: AuthState = {
+      status: 'authenticated',
+      user: {
+        email: 'owner@example.test',
+        uid: 'owner-uid',
+        householdId: 'household-1',
+      },
+    }
+    const { result } = renderHook(() =>
+      useActiveRepository(auth, undefined, onError),
+    )
+
+    await waitFor(() => expect(onError).toHaveBeenCalledOnce())
+    expect(result.current).toBe(listRepository)
+    expect(diagnostic).toHaveBeenCalledWith(
+      'Failed to initialize shared repository',
+      { code: 'unavailable' },
     )
   })
 })

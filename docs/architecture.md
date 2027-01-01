@@ -140,7 +140,9 @@ Dane produktów i kategorii są osobnymi dokumentami. ID dokumentu staje się ID
 
 Cache Firestore nie jest granicą bezpieczeństwa i nie może sam potwierdzać uprawnień. Zmiana konta lub gospodarstwa wymaga kontroli cyklu życia subskrypcji, repozytorium i cache. Nie ukrywaj po cichu danych ani nie porzucaj oczekujących zapisów podczas wylogowania.
 
-Szczegóły zachowania SDK, kolejki zapisów, persistence, wielu kart i bezpiecznego przełączania należą do T-34a. Nie deklaruj rozwiązania tych problemów przed implementacją i testami.
+Weryfikacja członkostwa używa `getDocFromServer`, więc dane z cache nie aktywują nowej sesji Firestore. `FirestoreRepository` śledzi trwające operacje zapisu, również wszystkie porcje `bulkApply`. Wylogowanie czeka na ich zakończenie, a następnie na `waitForPendingWrites()`; brak potwierdzenia lub anulowanie oczekiwania pozostawia użytkownika zalogowanego. Po udanym wylogowaniu query hooks odpinają poprzednie subskrypcje, a ich dane są niedostępne po zmianie repozytorium.
+
+Aplikacja nie włącza trwałego cache IndexedDB: używa `getFirestore()` i nie wywołuje `clearIndexedDbPersistence()` ani `terminate()`. Każdy hook zarządza własnym cleanupem; nie wolno zamykać współdzielonego singletonu Firestore przy zmianie użytkownika. Jeśli trwały cache zostanie kiedyś dodany, wymagane będzie ponowne zaprojektowanie izolacji między kontami i kartami.
 
 ## 8. Zasady synchronizacji i konfliktów — stan docelowy
 

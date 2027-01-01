@@ -22,6 +22,7 @@ const authMocks = vi.hoisted(() => {
     initializeApp: vi.fn(() => ({ name: '[DEFAULT]' })),
     getAuth: vi.fn(() => authInstance),
     getFirestore: vi.fn(() => ({})),
+    waitForPendingWrites: vi.fn(async (): Promise<void> => undefined),
     doc: vi.fn((...segments: unknown[]) => ({
       path: segments.slice(1).join('/'),
     })),
@@ -69,8 +70,9 @@ vi.mock('firebase/auth', () => ({
 
 vi.mock('firebase/firestore', () => ({
   getFirestore: authMocks.getFirestore,
+  waitForPendingWrites: authMocks.waitForPendingWrites,
   doc: authMocks.doc,
-  getDoc: authMocks.getDoc,
+  getDocFromServer: authMocks.getDoc,
 }))
 
 const firebaseEnvironmentNames = [
@@ -357,6 +359,30 @@ describe('useAuth', () => {
     expect(authMocks.getDoc).toHaveBeenCalledTimes(3)
   })
 
+  it('reverifies membership after logout and a later login', async () => {
+    configureFirebase()
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+    act(() => authMocks.emitAuthState(createUser('first')))
+    await waitFor(() => expect(result.current.status).toBe('authenticated'))
+
+    await act(async () => {
+      expect(await result.current.signOut()).toBe(true)
+    })
+    act(() => authMocks.emitAuthState(null))
+    expect(result.current.status).toBe('local')
+    act(() => authMocks.emitAuthState(createUser('second')))
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('authenticated')
+      expect(result.current.user?.uid).toBe('second')
+    })
+    expect(authMocks.getDoc).toHaveBeenCalledTimes(4)
+  })
+
   it('cancels a pending access check when sign-out starts', async () => {
     configureFirebase()
     let resolveUserRead!: (value: TestSnapshot) => void
@@ -383,6 +409,143 @@ describe('useAuth', () => {
 
     expect(result.current.status).toBe('local')
     expect(authMocks.getDoc).toHaveBeenCalledOnce()
+  })
+
+  it('waits for Firestore writes to be acknowledged before signing out', async () => {
+    configureFirebase()
+    let resolvePendingWrites!: () => void
+    authMocks.waitForPendingWrites.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePendingWrites = resolve
+        }),
+    )
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+    act(() => authMocks.emitAuthState(createUser()))
+    await waitFor(() => expect(result.current.status).toBe('authenticated'))
+
+    let signOutPromise!: Promise<boolean>
+    const waitForRepositoryWrites = vi.fn(async () => undefined)
+    act(() => {
+      signOutPromise = result.current.signOut(
+        undefined,
+        waitForRepositoryWrites,
+      )
+    })
+    await waitFor(() =>
+      expect(authMocks.waitForPendingWrites).toHaveBeenCalledOnce(),
+    )
+    expect(waitForRepositoryWrites).toHaveBeenCalledOnce()
+    expect(result.current.isWaitingForSync).toBe(true)
+    expect(authMocks.signOut).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolvePendingWrites()
+      expect(await signOutPromise).toBe(true)
+    })
+
+    expect(authMocks.signOut).toHaveBeenCalledOnce()
+    expect(result.current.status).toBe('local')
+    expect(result.current.isWaitingForSync).toBe(false)
+  })
+
+  it('cancels a pending-write wait without signing out', async () => {
+    configureFirebase()
+    authMocks.waitForPendingWrites.mockImplementationOnce(
+      () => new Promise(() => undefined),
+    )
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+    act(() => authMocks.emitAuthState(createUser()))
+    await waitFor(() => expect(result.current.status).toBe('authenticated'))
+
+    const controller = new AbortController()
+    let signOutPromise!: Promise<boolean>
+    act(() => {
+      signOutPromise = result.current.signOut(controller.signal)
+    })
+    await waitFor(() =>
+      expect(authMocks.waitForPendingWrites).toHaveBeenCalledOnce(),
+    )
+    act(() => controller.abort())
+    await act(async () => {
+      expect(await signOutPromise).toBe(false)
+    })
+
+    expect(result.current.status).toBe('authenticated')
+    expect(result.current.error).toBeNull()
+    expect(result.current.isBusy).toBe(false)
+    expect(authMocks.signOut).not.toHaveBeenCalled()
+  })
+
+  it('does not sign out when Firestore cannot confirm pending writes', async () => {
+    configureFirebase()
+    authMocks.waitForPendingWrites.mockRejectedValueOnce({
+      code: 'unavailable',
+    })
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+    act(() => authMocks.emitAuthState(createUser()))
+    await waitFor(() => expect(result.current.status).toBe('authenticated'))
+
+    await act(async () => {
+      expect(await result.current.signOut()).toBe(false)
+    })
+
+    expect(result.current.status).toBe('authenticated')
+    expect(result.current.error).toBe(strings.authSignOutSyncFailed)
+    expect(authMocks.signOut).not.toHaveBeenCalled()
+    expect(diagnostic).toHaveBeenCalledWith(
+      'Firebase authentication/access verification failed',
+      { stage: 'firestore.pending-writes', code: 'unavailable' },
+    )
+  })
+
+  it('does not sign out a different account if the auth state changes while waiting', async () => {
+    configureFirebase()
+    let resolvePendingWrites!: () => void
+    authMocks.waitForPendingWrites.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePendingWrites = resolve
+        }),
+    )
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+    act(() => authMocks.emitAuthState(createUser('first')))
+    await waitFor(() => expect(result.current.status).toBe('authenticated'))
+
+    const controller = new AbortController()
+    let signOutPromise!: Promise<boolean>
+    act(() => {
+      signOutPromise = result.current.signOut(controller.signal)
+    })
+    await waitFor(() =>
+      expect(authMocks.waitForPendingWrites).toHaveBeenCalledOnce(),
+    )
+    act(() => authMocks.emitAuthState(createUser('second')))
+    await waitFor(() => expect(result.current.user?.uid).toBe('second'))
+    await act(async () => {
+      resolvePendingWrites()
+      expect(await signOutPromise).toBe(false)
+    })
+
+    expect(result.current.user?.uid).toBe('second')
+    expect(authMocks.signOut).not.toHaveBeenCalled()
   })
 
   it('reports an offline sign-in failure without changing the local mode', async () => {

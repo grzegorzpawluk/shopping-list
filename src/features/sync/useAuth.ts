@@ -50,6 +50,38 @@ function logFirebaseDiagnostic(
   })
 }
 
+function waitForPendingWritesOrAbort(
+  pendingWrites: Promise<void>,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (!signal) {
+    return pendingWrites
+  }
+  if (signal.aborted) {
+    return Promise.reject(new Error('Sign-out cancelled.'))
+  }
+
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', onAbort)
+    const onAbort = () => {
+      cleanup()
+      reject(new Error('Sign-out cancelled.'))
+    }
+
+    signal.addEventListener('abort', onAbort, { once: true })
+    pendingWrites.then(
+      () => {
+        cleanup()
+        resolve()
+      },
+      (error: unknown) => {
+        cleanup()
+        reject(error)
+      },
+    )
+  })
+}
+
 function getAuthErrorMessage(
   error: unknown,
   fallback: string = strings.authFailed,
@@ -110,7 +142,7 @@ async function verifyHouseholdAccess(
     }
 
     stage = 'user-document'
-    const userSnapshot = await firestore.getDoc(
+    const userSnapshot = await firestore.getDocFromServer(
       firestore.doc(db, 'users', user.uid),
     )
     if (!isCurrent()) {
@@ -143,7 +175,7 @@ async function verifyHouseholdAccess(
     }
 
     stage = 'membership'
-    const memberSnapshot = await firestore.getDoc(
+    const memberSnapshot = await firestore.getDocFromServer(
       firestore.doc(db, 'households', householdId, 'members', user.uid),
     )
     if (!isCurrent()) {
@@ -189,6 +221,7 @@ export function useAuth() {
   }))
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
+  const [isWaitingForSync, setIsWaitingForSync] = useState(false)
   const authRef = useRef<Auth | null>(null)
   const authChangeVersion = useRef(0)
 
@@ -344,30 +377,97 @@ export function useAuth() {
     }
   }, [])
 
-  const signOut = useCallback(async (): Promise<boolean> => {
-    setError(null)
-    setIsBusy(true)
-    authChangeVersion.current += 1
+  const signOut = useCallback(
+    async (
+      signal?: AbortSignal,
+      waitForRepositoryWrites?: () => Promise<void>,
+    ): Promise<boolean> => {
+      setError(null)
+      setIsBusy(true)
+      setIsWaitingForSync(true)
+      const authVersionAtStart = authChangeVersion.current
+      let stage = 'auth.sign-out-initialize'
+      let signOutVersion: number | undefined
 
-    try {
-      const authModule = await import('firebase/auth')
-      const auth =
-        authRef.current ??
-        (await import('../../data/firebase')).getFirebaseServices().auth
-      await authModule.signOut(auth)
-      setAuthState({ status: 'local', user: null })
-      return true
-    } catch (signOutError: unknown) {
-      logFirebaseDiagnostic(
-        'auth.sign-out',
-        getErrorCode(signOutError),
-      )
-      setError(getAuthErrorMessage(signOutError, strings.authSignOutFailed))
-      return false
-    } finally {
-      setIsBusy(false)
-    }
-  }, [])
+      try {
+        const [firebaseServices, authModule, firestoreModule] =
+          await Promise.all([
+            import('../../data/firebase'),
+            import('firebase/auth'),
+            import('firebase/firestore'),
+          ])
+        if (
+          signal?.aborted ||
+          authChangeVersion.current !== authVersionAtStart
+        ) {
+          return false
+        }
+
+        const auth =
+          authRef.current ?? firebaseServices.getFirebaseServices().auth
+        if (waitForRepositoryWrites) {
+          stage = 'repository.pending-writes'
+          await waitForPendingWritesOrAbort(
+            waitForRepositoryWrites(),
+            signal,
+          )
+          if (
+            signal?.aborted ||
+            authChangeVersion.current !== authVersionAtStart
+          ) {
+            return false
+          }
+        }
+
+        stage = 'firestore.pending-writes'
+        const firestore = await firebaseServices.getFirebaseFirestore()
+        if (
+          signal?.aborted ||
+          authChangeVersion.current !== authVersionAtStart
+        ) {
+          return false
+        }
+        await waitForPendingWritesOrAbort(
+          firestoreModule.waitForPendingWrites(firestore),
+          signal,
+        )
+        if (
+          signal?.aborted ||
+          authChangeVersion.current !== authVersionAtStart
+        ) {
+          return false
+        }
+
+        setIsWaitingForSync(false)
+        stage = 'auth.sign-out'
+        signOutVersion = ++authChangeVersion.current
+        await authModule.signOut(auth)
+        if (authChangeVersion.current === signOutVersion) {
+          setAuthState({ status: 'local', user: null })
+        }
+        return true
+      } catch (signOutError: unknown) {
+        const expectedAuthVersion = signOutVersion ?? authVersionAtStart
+        if (
+          signal?.aborted ||
+          authChangeVersion.current !== expectedAuthVersion
+        ) {
+          return false
+        }
+        logFirebaseDiagnostic(stage, getErrorCode(signOutError))
+        setError(
+          stage === 'firestore.pending-writes'
+            ? strings.authSignOutSyncFailed
+            : getAuthErrorMessage(signOutError, strings.authSignOutFailed),
+        )
+        return false
+      } finally {
+        setIsWaitingForSync(false)
+        setIsBusy(false)
+      }
+    },
+    [],
+  )
 
   const clearError = useCallback(() => setError(null), [])
 
@@ -375,6 +475,7 @@ export function useAuth() {
     ...authState,
     error,
     isBusy,
+    isWaitingForSync,
     clearError,
     signInWithGoogle,
     signOut,

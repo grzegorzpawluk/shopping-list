@@ -132,6 +132,8 @@ Aplikację można zainstalować jako PWA z ikonami 192×192, 512×512 i maskable
 - Brak internetu, błąd zapisu lub oczekujące operacje nie mogą powodować cichej utraty ani ukrycia danych. Jeśli bezpieczeństwa przełączenia nie można potwierdzić, aplikacja blokuje przełączenie lub pokazuje ostrzeżenie z bezpieczną możliwością anulowania.
 - Firestore używa mechanizmów offline SDK i realtime snapshots; Dexie zachowuje lokalną pracę offline.
 - Dane gospodarstwa nie mogą zostać pokazane użytkownikowi lub gospodarstwu, do którego nie należą. Cache Firestore nie jest granicą bezpieczeństwa — dostęp serwerowy nadal kontrolują Rules.
+- Weryfikacja nowej sesji odczytuje dokument użytkownika i członkostwo z serwera, nie z cache. Przed wylogowaniem aplikacja czeka na zakończenie trwających operacji repozytorium i potwierdzenie zapisów Firestore; jeśli synchronizacja nie może zostać potwierdzona, wylogowanie nie następuje. Użytkownik może anulować oczekiwanie.
+- Aplikacja nie włącza trwałego cache Firestore. Po wylogowaniu subskrypcje są odpinane, widok przełącza się na Dexie, a dane Firestore nie są kopiowane ani jawnie usuwane z cache SDK.
 
 ### FR-17 — Migracja Dexie → Firestore
 

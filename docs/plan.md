@@ -206,14 +206,14 @@ Zaprojektuj mechanizm deterministycznych ID/checkpointów lub inny bezpieczny sp
 7. Jeśli operacje są oczekujące lub stan synchronizacji jest nieznany, nie przełączaj po cichu. Pokaż stan i bezpieczną możliwość anulowania.
 8. Cache Firestore nie może być traktowany jako autoryzacja. Security Rules chronią serwer, a aplikacja musi kontrolować UI przy zmianie użytkownika/gospodarstwa.
 
-### Ważne kwestie techniczne do rozstrzygnięcia w T-34a
+### T-34a — decyzje cyklu życia cache i offline
 
-- Firestore persistent cache może przetrwać wylogowanie i restart.
-- `clearIndexedDbPersistence()` wymaga odpowiedniego cyklu życia Firestore i może nie zadziałać, gdy instancja jest aktywna lub używana w innej karcie.
-- Firebase SDK kolejkuje offline writes, ale proste API nie daje kompletnej, uniwersalnej listy wszystkich oczekujących zmian domenowych.
-- Nie deklaruj „brak oczekujących zapisów” bez mechanizmu, który rzeczywiście to potwierdza.
-- Rozważ rejestrowanie operacji domenowych w warstwie aplikacji i stan synchronizacji. Nie wdrażaj jednak drugiego niezależnego systemu kolejki bez uzasadnienia.
-- Przy błędzie sieciowym nie traktuj cache jako dowodu członkostwa. Uprawnienie musi być wcześniej zweryfikowane; dla nowej sesji bez możliwości weryfikacji nie aktywuj dostępu do gospodarstwa.
+- Aplikacja korzysta z `getFirestore()` bez włączania trwałego cache IndexedDB. Nie wywołuje `clearIndexedDbPersistence()` ani `terminate()`; Firestore jest współdzielonym singletonem, a aktywne hooki odpinają własne subskrypcje.
+- Weryfikacja dostępu używa odczytów z serwera (`getDocFromServer`) dla dokumentu użytkownika i członkostwa. Cache i snapshoty offline nie potwierdzają nowej sesji ani członkostwa.
+- `FirestoreRepository` śledzi obietnice trwających zapisów, w tym pełną operację wieloporcjowego `bulkApply`. Przed wylogowaniem aplikacja czeka na zakończenie tych operacji, a następnie używa `waitForPendingWrites()`. SDK potwierdza zapisy oczekujące w chwili wywołania; offline obietnica może pozostać nierozstrzygnięta, a zmiana użytkownika może ją odrzucić. Wylogowanie następuje dopiero po potwierdzeniu i bez zmiany użytkownika.
+- Oczekiwanie można anulować bez wylogowania. Błąd lub nieznany stan synchronizacji pozostawia konto zalogowane i pokazuje komunikat; UI nie deklaruje, że dane zostały zsynchronizowane.
+- Przy zmianie auth lub gospodarstwa cleanup zatrzymuje poprzednie subskrypcje, a zapytania nie udostępniają danych przypisanych do poprzedniego repozytorium.
+- Przywrócenie trwałego cache w przyszłości wymaga odrębnej decyzji o izolacji kont, kart i cyklu życia `clearIndexedDbPersistence()`.
 
 ## 8. Fazy
 

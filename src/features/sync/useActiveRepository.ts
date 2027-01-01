@@ -4,9 +4,19 @@ import { listRepository } from '../../data/repositoryInstance'
 import type { ListRepository } from '../../data/repository'
 import type { AuthState } from './useAuth'
 
+function getErrorCode(error: unknown): string {
+  return typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : 'unknown'
+}
+
 export function useActiveRepository(
   auth: AuthState,
   injectedRepository?: ListRepository,
+  onInitializationError?: (error: unknown) => void,
 ): ListRepository {
   const householdId =
     auth.status === 'authenticated' ? auth.user.householdId : undefined
@@ -21,23 +31,29 @@ export function useActiveRepository(
     }
 
     let active = true
-    void Promise.all([
-      import('../../data/firebase'),
-      import('firebase/firestore'),
-    ]).then(async ([firebaseServices]) => {
-      const firestore = await firebaseServices.getFirebaseFirestore()
-      if (active) {
-        setSharedRepository({
-          householdId,
-          repository: new FirestoreRepository(firestore, householdId),
-        })
-      }
-    }).catch(() => undefined)
+    void import('../../data/firebase')
+      .then(async (firebaseServices) => {
+        const firestore = await firebaseServices.getFirebaseFirestore()
+        if (active) {
+          setSharedRepository({
+            householdId,
+            repository: new FirestoreRepository(firestore, householdId),
+          })
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          console.error('Failed to initialize shared repository', {
+            code: getErrorCode(error),
+          })
+          onInitializationError?.(error)
+        }
+      })
 
     return () => {
       active = false
     }
-  }, [auth.status, householdId, injectedRepository])
+  }, [auth.status, householdId, injectedRepository, onInitializationError])
 
   if (injectedRepository) {
     return injectedRepository

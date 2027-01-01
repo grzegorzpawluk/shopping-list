@@ -8,6 +8,7 @@ import {
   Timestamp,
   updateDoc,
   writeBatch,
+  waitForPendingWrites as waitForFirestoreWrites,
   type Firestore,
   type Unsubscribe,
   type DocumentData,
@@ -83,6 +84,7 @@ function categoryFromFirestore(id: string, data: DocumentData): Category {
 
 export class FirestoreRepository implements ListRepository {
   private initialization?: Promise<void>
+  private readonly pendingOperations = new Set<Promise<unknown>>()
   private readonly firestore: Firestore
   private readonly householdId: string
 
@@ -146,104 +148,130 @@ export class FirestoreRepository implements ListRepository {
     )
   }
 
-  async upsertItem(item: Item): Promise<void> {
-    await this.initialize()
-    await setDoc(
-      doc(this.itemsCollection(), item.id),
-      {
-        name: item.name,
-        qty: item.qty,
-        unit: item.unit,
-        categoryId: item.categoryId,
-        checked: item.checked,
-        recurring: item.recurring,
-        createdAt: Timestamp.fromMillis(item.createdAt),
-        updatedAt: serverTimestamp(),
-        deletedAt: item.deletedAt === null ? null : serverTimestamp(),
-      },
-      { merge: true },
-    )
-  }
-
-  async softDeleteItem(id: string): Promise<void> {
-    await this.initialize()
-    await updateDoc(doc(this.itemsCollection(), id), {
-      deletedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+  upsertItem(item: Item): Promise<void> {
+    return this.trackPendingOperation(async () => {
+      await this.initialize()
+      await setDoc(
+        doc(this.itemsCollection(), item.id),
+        {
+          name: item.name,
+          qty: item.qty,
+          unit: item.unit,
+          categoryId: item.categoryId,
+          checked: item.checked,
+          recurring: item.recurring,
+          createdAt: Timestamp.fromMillis(item.createdAt),
+          updatedAt: serverTimestamp(),
+          deletedAt: item.deletedAt === null ? null : serverTimestamp(),
+        },
+        { merge: true },
+      )
     })
   }
 
-  async upsertCategory(category: Category): Promise<void> {
-    await this.initialize()
-    await setDoc(
-      doc(this.categoriesCollection(), category.id),
-      {
-        name: category.name,
-        order: category.order,
+  softDeleteItem(id: string): Promise<void> {
+    return this.trackPendingOperation(async () => {
+      await this.initialize()
+      await updateDoc(doc(this.itemsCollection(), id), {
+        deletedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        deletedAt: category.deletedAt === null ? null : serverTimestamp(),
-      },
-      { merge: true },
-    )
-  }
-
-  async softDeleteCategory(id: string): Promise<void> {
-    await this.initialize()
-    await updateDoc(doc(this.categoriesCollection(), id), {
-      deletedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      })
     })
   }
 
-  async bulkApply(changes: {
+  upsertCategory(category: Category): Promise<void> {
+    return this.trackPendingOperation(async () => {
+      await this.initialize()
+      await setDoc(
+        doc(this.categoriesCollection(), category.id),
+        {
+          name: category.name,
+          order: category.order,
+          updatedAt: serverTimestamp(),
+          deletedAt: category.deletedAt === null ? null : serverTimestamp(),
+        },
+        { merge: true },
+      )
+    })
+  }
+
+  softDeleteCategory(id: string): Promise<void> {
+    return this.trackPendingOperation(async () => {
+      await this.initialize()
+      await updateDoc(doc(this.categoriesCollection(), id), {
+        deletedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    })
+  }
+
+  bulkApply(changes: {
     items?: Item[]
     categories?: Category[]
   }): Promise<void> {
-    await this.initialize()
-    for (let index = 0; index < (changes.items?.length ?? 0); index += 450) {
-      const batch = writeBatch(this.firestore)
-      const chunk = changes.items!.slice(index, index + 450)
-      for (const item of chunk) {
-        batch.set(
-          doc(this.itemsCollection(), item.id),
-          {
-            name: item.name,
-            qty: item.qty,
-            unit: item.unit,
-            categoryId: item.categoryId,
-            checked: item.checked,
-            recurring: item.recurring,
-            createdAt: Timestamp.fromMillis(item.createdAt),
-            updatedAt: serverTimestamp(),
-            deletedAt: item.deletedAt === null ? null : serverTimestamp(),
-          },
-          { merge: true },
-        )
+    return this.trackPendingOperation(async () => {
+      await this.initialize()
+      for (let index = 0; index < (changes.items?.length ?? 0); index += 450) {
+        const batch = writeBatch(this.firestore)
+        const chunk = changes.items!.slice(index, index + 450)
+        for (const item of chunk) {
+          batch.set(
+            doc(this.itemsCollection(), item.id),
+            {
+              name: item.name,
+              qty: item.qty,
+              unit: item.unit,
+              categoryId: item.categoryId,
+              checked: item.checked,
+              recurring: item.recurring,
+              createdAt: Timestamp.fromMillis(item.createdAt),
+              updatedAt: serverTimestamp(),
+              deletedAt: item.deletedAt === null ? null : serverTimestamp(),
+            },
+            { merge: true },
+          )
+        }
+        await batch.commit()
       }
-      await batch.commit()
-    }
 
-    for (
-      let index = 0;
-      index < (changes.categories?.length ?? 0);
-      index += 450
-    ) {
-      const batch = writeBatch(this.firestore)
-      const chunk = changes.categories!.slice(index, index + 450)
-      for (const category of chunk) {
-        batch.set(
-          doc(this.categoriesCollection(), category.id),
-          {
-            name: category.name,
-            order: category.order,
-            updatedAt: serverTimestamp(),
-            deletedAt:
-              category.deletedAt === null ? null : serverTimestamp(),
-          },
-          { merge: true },
-        )
+      for (
+        let index = 0;
+        index < (changes.categories?.length ?? 0);
+        index += 450
+      ) {
+        const batch = writeBatch(this.firestore)
+        const chunk = changes.categories!.slice(index, index + 450)
+        for (const category of chunk) {
+          batch.set(
+            doc(this.categoriesCollection(), category.id),
+            {
+              name: category.name,
+              order: category.order,
+              updatedAt: serverTimestamp(),
+              deletedAt:
+                category.deletedAt === null ? null : serverTimestamp(),
+            },
+            { merge: true },
+          )
+        }
+        await batch.commit()
       }
-      await batch.commit()
+    })
+  }
+
+  async waitForPendingWrites(): Promise<void> {
+    while (true) {
+      await this.initialize()
+      const operations = [...this.pendingOperations]
+      if (operations.length > 0) {
+        await Promise.all(operations)
+        continue
+      }
+
+      await waitForFirestoreWrites(this.firestore)
+      if (this.pendingOperations.size === 0) {
+        return
+      }
     }
   }
 
@@ -263,6 +291,16 @@ export class FirestoreRepository implements ListRepository {
       this.householdId,
       'categories',
     )
+  }
+
+  private trackPendingOperation<T>(operation: () => Promise<T>): Promise<T> {
+    const pendingOperation = operation()
+    this.pendingOperations.add(pendingOperation)
+    void pendingOperation.then(
+      () => this.pendingOperations.delete(pendingOperation),
+      () => this.pendingOperations.delete(pendingOperation),
+    )
+    return pendingOperation
   }
 
   private async seedDefaultCategories(): Promise<void> {

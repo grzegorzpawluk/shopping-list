@@ -68,8 +68,13 @@ export const strings = {
   signingIn: 'Logowanie…',
   signOutConfirmationTitle: 'Wylogować się?',
   signOutConfirmation:
-    'Po wylogowaniu aplikacja będzie korzystać z lokalnej listy zapisywanej w Dexie. Dane wspólnej listy nie zostaną skopiowane do listy lokalnej.',
+    'Przed wylogowaniem aplikacja poczeka na potwierdzenie synchronizacji zmian. Bez internetu możesz anulować — konto pozostanie zalogowane. Po wylogowaniu aplikacja wróci do lokalnej listy w Dexie; dane wspólne nie zostaną skopiowane.',
   signingOut: 'Wylogowywanie…',
+  waitingForSync: 'Oczekiwanie na potwierdzenie synchronizacji…',
+  authSignOutSyncFailed:
+    'Nie można potwierdzić synchronizacji zmian. Nie wylogowano; sprawdź połączenie lub anuluj.',
+  sharedRepositoryUnavailable:
+    'Nie udało się przygotować wspólnej listy. Dane lokalne pozostają dostępne.',
   authOffline: 'Połącz się z internetem, aby zalogować się przez Google.',
   authNetworkError:
     'Nie udało się połączyć z usługą logowania. Sprawdź połączenie z internetem i spróbuj ponownie.',
@@ -93,7 +98,7 @@ export const strings = {
   authFailed: 'Nie udało się zalogować. Spróbuj ponownie.',
   authSignOutFailed: 'Nie udało się wylogować. Spróbuj ponownie.',
   authSignedInLocalNotice:
-    'Zalogowano konto i aktywowano wspólne gospodarstwo.',
+    'Zalogowano konto i potwierdzono dostęp do wspólnego gospodarstwa.',
   collapseAllCategories: 'Zwiń wszystkie',
   expandAllCategories: 'Rozwiń wszystkie',
   decreaseQuantity: (name: string) => `Zmniejsz ilość produktu ${name}`,

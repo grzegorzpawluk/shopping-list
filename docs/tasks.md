@@ -89,15 +89,12 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
   - Nie implementować w tym zadaniu pełnego procesu migracji ani nie deklarować rozwiązania problemu cache/oczekujących zapisów — to T-34a/T-35.
   - FR-14, FR-16, FR-19, FR-21.
 
-- [ ] **T-34a** 🔍 Bezpieczne przełączanie, offline i cache:
-  - Przeanalizować zachowanie Firestore SDK offline persistence, kolejki zapisów i cache po wylogowaniu.
-  - Zaprojektować cykl życia repozytorium: zatrzymanie subskrypcji, zamykanie/odłączanie, zmiana użytkownika i ponowna inicjalizacja.
-  - Nie uznawać samego cache za potwierdzenie uprawnień.
-  - Nie deklarować braku oczekujących zapisów bez mechanizmu, który to rzeczywiście potwierdza.
-  - Przy nieznanym/oczekującym stanie synchronizacji ostrzec użytkownika i nie ukrywać danych po cichu; umożliwić anulowanie przełączenia.
-  - Wylogowanie przywraca Dexie i lokalną listę, bez kopiowania Firestore do Dexie.
-  - Zapobiec prezentowaniu danych poprzedniego gospodarstwa/użytkownika po zmianie konta. Ocenić ograniczenia `clearIndexedDbPersistence`, wielu kart i aktywnej instancji.
-  - Testy: offline, oczekujące zapisy, błąd sieci, wylogowanie, ponowne logowanie, zmiana użytkownika, brak wycieku cache. FR-14, FR-16.
+- [x] **T-34a** 🔍 Bezpieczne przełączanie, offline i cache:
+  - Weryfikacja nowej sesji używa odczytów serwerowych `getDocFromServer`; cache nie potwierdza członkostwa.
+  - Przed wylogowaniem repozytorium czeka na zakończenie trwających operacji (w tym wszystkich porcji `bulkApply`), a `waitForPendingWrites()` potwierdza kolejkę SDK. Offline można anulować oczekiwanie; błąd synchronizacji nie wylogowuje użytkownika.
+  - Zmiana auth/gospodarstwa odpina poprzednie subskrypcje, a query hook nie pokazuje danych przypisanych do poprzedniego repozytorium.
+  - Aplikacja nie włącza trwałego cache IndexedDB; nie używa `clearIndexedDbPersistence()` ani `terminate()`. Szczegóły ograniczeń i decyzji są w `docs/plan.md` oraz `docs/architecture.md`.
+  - Testy: oczekujące zapisy i anulowanie offline, błąd sieci, wylogowanie/ponowne logowanie, zmiana użytkownika, zmiana gospodarstwa i brak wycieku poprzednich danych. FR-14, FR-16.
 
 ### Konflikty i duplikaty
 

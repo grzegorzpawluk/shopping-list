@@ -42,6 +42,7 @@ function createLocalAuthState(): ReturnType<typeof useAuth> {
     user: null,
     error: null,
     isBusy: false,
+    isWaitingForSync: false,
     clearError: vi.fn(),
     signInWithGoogle: vi.fn(async () => undefined),
     signOut: vi.fn(async () => true),
@@ -132,6 +133,7 @@ describe('ItemList', () => {
       },
       error: null,
       isBusy: false,
+      isWaitingForSync: false,
       clearError: vi.fn(),
       signInWithGoogle: vi.fn(async () => undefined),
       signOut: vi.fn(async () => true),
@@ -163,6 +165,52 @@ describe('ItemList', () => {
         }),
       ).not.toBeInTheDocument()
     })
+  })
+
+  it('lets the user cancel a sign-out while Firestore is waiting to sync', async () => {
+    const user = userEvent.setup()
+    let signOutSignal: AbortSignal | undefined
+    authState = {
+      status: 'authenticated',
+      user: {
+        email: 'owner@example.test',
+        uid: 'owner-uid',
+        householdId: 'household-1',
+      },
+      error: null,
+      isBusy: false,
+      isWaitingForSync: false,
+      clearError: vi.fn(),
+      signInWithGoogle: vi.fn(async () => undefined),
+      signOut: vi.fn(
+        (signal?: AbortSignal) =>
+          new Promise<boolean>((resolve) => {
+            signOutSignal = signal
+            signal?.addEventListener('abort', () => resolve(false), {
+              once: true,
+            })
+          }),
+      ),
+    }
+    vi.mocked(useAuth).mockReturnValue(authState)
+    const { rerender } = render(<ItemList repository={repository} />)
+    await screen.findByText(strings.emptyList)
+
+    await user.click(screen.getByRole('button', { name: strings.moreActions }))
+    await user.click(screen.getByRole('button', { name: strings.signOut }))
+    await user.click(screen.getByRole('button', { name: strings.signOut }))
+
+    await waitFor(() => expect(signOutSignal).toBeDefined())
+    authState = { ...authState, isBusy: true, isWaitingForSync: true }
+    vi.mocked(useAuth).mockReturnValue(authState)
+    rerender(<ItemList repository={repository} />)
+
+    await user.click(screen.getByRole('button', { name: strings.cancel }))
+
+    expect(signOutSignal?.aborted).toBe(true)
+    expect(
+      screen.queryByRole('dialog', { name: strings.signOutConfirmationTitle }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows an empty state when there are no active products', async () => {

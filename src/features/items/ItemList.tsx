@@ -183,17 +183,28 @@ function ItemRow({
 
 export function ItemList({ repository }: ItemListProps) {
   const auth = useAuth()
-  const activeRepository = useActiveRepository(auth, repository)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const handleRepositoryInitializationError = useCallback(
+    () => setActionError(strings.sharedRepositoryUnavailable),
+    [],
+  )
+  const activeRepository = useActiveRepository(
+    auth,
+    repository,
+    handleRepositoryInitializationError,
+  )
   const { data: items, hasError, isLoading } = useItems(activeRepository)
   const categoriesQuery = useCategories(activeRepository)
   const actions = useActions(activeRepository)
-  const [actionError, setActionError] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false)
   const [newMonthOpen, setNewMonthOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [loginDialogOpen, setLoginDialogOpen] = useState(false)
-  const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)
+  const [signOutDialogUser, setSignOutDialogUser] =
+    useState<ReturnType<typeof useAuth>['user']>(null)
+  const signOutDialogOpen =
+    auth.status === 'authenticated' && signOutDialogUser === auth.user
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<Set<string>>(
     () => new Set(),
@@ -207,6 +218,7 @@ export function ItemList({ repository }: ItemListProps) {
     () => new Set(),
   )
   const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const signOutAbortController = useRef<AbortController | null>(null)
   const deletionTimers = useRef(
     new Map<string, ReturnType<typeof setTimeout>>(),
   )
@@ -217,6 +229,7 @@ export function ItemList({ repository }: ItemListProps) {
 
   useEffect(
     () => () => {
+      signOutAbortController.current?.abort()
       undoTimers.current.forEach((timer) => clearTimeout(timer))
       undoTimers.current.clear()
       deletionTimers.current.forEach((timer) => clearTimeout(timer))
@@ -224,6 +237,16 @@ export function ItemList({ repository }: ItemListProps) {
     },
     [],
   )
+
+  useEffect(() => {
+    if (
+      auth.status !== 'authenticated' ||
+      signOutDialogUser !== auth.user
+    ) {
+      signOutAbortController.current?.abort()
+      signOutAbortController.current = null
+    }
+  }, [auth.status, auth.user, signOutDialogUser])
 
   function clearUndoTimer(entryId: string) {
     const timer = undoTimers.current.get(entryId)
@@ -431,6 +454,45 @@ export function ItemList({ repository }: ItemListProps) {
     }
   }
 
+  function cancelSignOut() {
+    if (auth.isBusy && !auth.isWaitingForSync) {
+      return
+    }
+    signOutAbortController.current?.abort()
+    signOutAbortController.current = null
+    setSignOutDialogUser(null)
+    auth.clearError()
+  }
+
+  function confirmSignOut() {
+    if (signOutAbortController.current) {
+      return
+    }
+    const controller = new AbortController()
+    signOutAbortController.current = controller
+    const waitForRepositoryWrites =
+      activeRepository instanceof FirestoreRepository
+        ? () => activeRepository.waitForPendingWrites()
+        : undefined
+    void auth
+      .signOut(controller.signal, waitForRepositoryWrites)
+      .then((signedOut) => {
+        if (signedOut) {
+          signOutAbortController.current = null
+          setSignOutDialogUser(null)
+          setLoginDialogOpen(false)
+        }
+      })
+      .catch((error: unknown) => {
+        setActionError(getErrorMessage(error, strings.authSignOutFailed))
+      })
+      .finally(() => {
+        if (signOutAbortController.current === controller) {
+          signOutAbortController.current = null
+        }
+      })
+  }
+
   if (isLoading || categoriesQuery.isLoading) {
     return <p role="status">{strings.loadingItems}</p>
   }
@@ -559,7 +621,7 @@ export function ItemList({ repository }: ItemListProps) {
                     <button
                       className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700 dark:hover:bg-slate-800"
                       onClick={() => {
-                        setSignOutDialogOpen(true)
+                        setSignOutDialogUser(auth.user)
                         setLoginDialogOpen(false)
                         setActionsMenuOpen(false)
                         auth.clearError()
@@ -926,10 +988,9 @@ export function ItemList({ repository }: ItemListProps) {
       )}
       {signOutDialogOpen && (
         <Dialog
-          onClose={() => {
-            setSignOutDialogOpen(false)
-            auth.clearError()
-          }}
+          closeOnBackdrop={!auth.isBusy || auth.isWaitingForSync}
+          closeOnEscape={!auth.isBusy || auth.isWaitingForSync}
+          onClose={cancelSignOut}
           open={signOutDialogOpen}
           title={strings.signOutConfirmationTitle}
         >
@@ -937,6 +998,14 @@ export function ItemList({ repository }: ItemListProps) {
             <p className="text-sm text-slate-700 dark:text-slate-300">
               {strings.signOutConfirmation}
             </p>
+            {auth.isWaitingForSync && (
+              <p
+                className="text-sm text-slate-600 dark:text-slate-400"
+                role="status"
+              >
+                {strings.waitingForSync}
+              </p>
+            )}
             {auth.error && (
               <p
                 className="text-sm text-red-700 dark:text-red-300"
@@ -947,28 +1016,22 @@ export function ItemList({ repository }: ItemListProps) {
             )}
             <div className="flex justify-end gap-2">
               <Button
-                disabled={auth.isBusy}
-                onClick={() => {
-                  setSignOutDialogOpen(false)
-                  auth.clearError()
-                }}
+                disabled={auth.isBusy && !auth.isWaitingForSync}
+                onClick={cancelSignOut}
                 variant="secondary"
               >
                 {strings.cancel}
               </Button>
               <Button
                 disabled={auth.isBusy}
-                onClick={() => {
-                  void auth.signOut().then((signedOut) => {
-                    if (signedOut) {
-                      setSignOutDialogOpen(false)
-                      setLoginDialogOpen(false)
-                    }
-                  })
-                }}
+                onClick={confirmSignOut}
                 variant="danger"
               >
-                {auth.isBusy ? strings.signingOut : strings.signOut}
+                {auth.isWaitingForSync
+                  ? strings.waitingForSync
+                  : auth.isBusy
+                    ? strings.signingOut
+                    : strings.signOut}
               </Button>
             </div>
           </div>
