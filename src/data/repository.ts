@@ -1,4 +1,5 @@
 import type { Category, Item } from './types'
+import type { PendingItemConflict } from './pendingItemOutbox'
 
 export type RepositoryErrorHandler = (error: unknown) => void
 export type RepositorySyncStatus =
@@ -32,19 +33,27 @@ export interface ItemUpdate {
   id: string
   changes: ItemChanges
   expectedRevision: number
+  baseItem?: Item
 }
 
 export class ItemRevisionConflictError extends Error {
   readonly id: string
   readonly expectedRevision: number
   readonly serverRevision: number
+  readonly serverItem?: Item
 
-  constructor(id: string, expectedRevision: number, serverRevision: number) {
+  constructor(
+    id: string,
+    expectedRevision: number,
+    serverRevision: number,
+    serverItem?: Item,
+  ) {
     super('Item revision conflict.')
     this.name = 'ItemRevisionConflictError'
     this.id = id
     this.expectedRevision = expectedRevision
     this.serverRevision = serverRevision
+    this.serverItem = serverItem
   }
 }
 
@@ -68,10 +77,17 @@ export interface ListRepository {
     id: string,
     changes: ItemChanges,
     expectedRevision: number,
+    baseItem?: Item,
   ): Promise<void>
   updateItems(updates: ItemUpdate[]): Promise<void>
+  getPendingItemConflicts(): Promise<PendingItemConflict[]>
+  discardPendingItemConflict(operationId: string): Promise<void>
   mergeItems(keepId: string, removeId: string): Promise<void>
-  softDeleteItem(id: string, expectedRevision: number): Promise<void>
+  softDeleteItem(
+    id: string,
+    expectedRevision: number,
+    baseItem?: Item,
+  ): Promise<void>
   upsertCategory(category: Category): Promise<void>
   softDeleteCategory(id: string): Promise<void>
   bulkApply(changes: { items?: Item[]; categories?: Category[] }): Promise<void>

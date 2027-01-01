@@ -14,6 +14,39 @@ export interface Item {
   revision?: number
 }
 
+export type PendingItemOperationKind = 'updateItem' | 'softDeleteItem'
+
+export type PendingItemOperationStatus = 'pending' | 'conflict'
+
+export interface PendingItemOperation {
+  operationId: string
+  accountId: string
+  householdId: string
+  kind: PendingItemOperationKind
+  itemId: string
+  changes: Partial<
+    Pick<
+      Item,
+      | 'name'
+      | 'qty'
+      | 'unit'
+      | 'categoryId'
+      | 'checked'
+      | 'recurring'
+      | 'deletedAt'
+    >
+  >
+  expectedRevision: number
+  baseItem: Item
+  intendedItem: Item
+  serverItem?: Item
+  status: PendingItemOperationStatus
+  sequence: number
+  createdAt: number
+  lastAttemptAt: number | null
+  lastErrorCode: string | null
+}
+
 export interface Category {
   id: string
   name: string

@@ -262,6 +262,7 @@ export function CategoryManager({
           id: item.id,
           changes: { categoryId: item.categoryId },
           expectedRevision: item.revision ?? 0,
+          baseItem: item,
         })),
       )
       await actions.bulkApply({ categories: [changes.category] })

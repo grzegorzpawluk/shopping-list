@@ -191,6 +191,7 @@ export function ProductFormModal({
             initialProduct.id,
             changes,
             initialProduct.revision ?? 0,
+            initialProduct,
           )
         }
       } else {
@@ -320,6 +321,7 @@ export function ProductFormModal({
             checked: false,
           },
           existingBeforeMerge.revision ?? 0,
+          existingBeforeMerge,
         )
         setPendingDuplicate(null)
         scheduleMergeUndo(existingBeforeMerge)
@@ -336,6 +338,7 @@ export function ProductFormModal({
               editedBeforeMerge.id,
               changes,
               editedBeforeMerge.revision ?? 0,
+              editedBeforeMerge,
             )
           }
           await actions.mergeItems(existingBeforeMerge.id, editedBeforeMerge.id)
@@ -389,6 +392,7 @@ export function ProductFormModal({
           checked: mergeUndo.item.checked,
         },
         mergeUndo.item.revision ?? 0,
+        mergeUndo.item,
       )
       setMergeUndo(null)
     } catch (undoError: unknown) {

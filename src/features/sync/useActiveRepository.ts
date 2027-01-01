@@ -43,7 +43,7 @@ export function useActiveRepository(
           setSharedRepository({
             householdId,
             uid,
-            repository: new FirestoreRepository(firestore, householdId),
+            repository: new FirestoreRepository(firestore, householdId, uid),
           })
         }
       })

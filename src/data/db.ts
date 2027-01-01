@@ -1,12 +1,13 @@
 import Dexie, { type Table } from 'dexie'
 import { NEW_DEFAULT_CATEGORY_NAME, seedDefaultCategories } from './seed'
-import type { Category, Item } from './types'
+import type { Category, Item, PendingItemOperation } from './types'
 
 export const DATABASE_NAME = 'shopping-list'
 
 export class ShoppingListDatabase extends Dexie {
   items!: Table<Item, string>
   categories!: Table<Category, string>
+  pendingItemOperations!: Table<PendingItemOperation, string>
 
   constructor(name = DATABASE_NAME) {
     super(name)
@@ -67,6 +68,14 @@ export class ShoppingListDatabase extends Dexie {
           }
         })
       })
+
+    this.version(4).stores({
+      items:
+        'id, categoryId, checked, recurring, createdAt, updatedAt, deletedAt',
+      categories: 'id, name, order, updatedAt, deletedAt',
+      pendingItemOperations:
+        '&operationId, [accountId+householdId+status], itemId, status, sequence, createdAt',
+    })
   }
 }
 

@@ -58,7 +58,8 @@ export function NewMonthDialog({
               {
                 id: updatedItem.id,
                 changes,
-                expectedRevision: updatedItem.revision ?? 0,
+                expectedRevision: currentItem.revision ?? 0,
+                baseItem: currentItem,
               },
             ]
           : []

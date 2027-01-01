@@ -24,6 +24,8 @@ import type {
 } from './repository'
 import { ItemRevisionConflictError } from './repository'
 import type { Category, Item } from './types'
+import { database as shoppingDatabase, type ShoppingListDatabase } from './db'
+import { PendingItemOutbox } from './pendingItemOutbox'
 import { mergeQty } from '../lib/duplicates'
 import { normalizeName } from '../lib/normalize'
 
@@ -107,20 +109,31 @@ export class FirestoreRepository implements ListRepository {
   private lastConfirmedAt: number | null = null
   private readonly firestore: Firestore
   private readonly householdId: string
+  private readonly accountId: string
+  private readonly outbox: PendingItemOutbox
+  private outboxPending = false
+  private outboxRetry?: Promise<void>
 
-  constructor(firestore: Firestore, householdId: string) {
+  constructor(
+    firestore: Firestore,
+    householdId: string,
+    accountId = 'unknown',
+    database: ShoppingListDatabase = shoppingDatabase,
+  ) {
     this.firestore = firestore
     this.householdId = householdId
+    this.accountId = accountId
+    this.outbox = new PendingItemOutbox(database)
   }
 
   initialize(): Promise<void> {
     if (!this.initialization) {
-      this.initialization = this.seedDefaultCategories().catch(
-        (error: unknown) => {
+      this.initialization = this.seedDefaultCategories()
+        .then(() => this.retryPendingItems())
+        .catch((error: unknown) => {
           this.initialization = undefined
           throw error
-        },
-      )
+        })
     }
     return this.initialization
   }
@@ -209,37 +222,39 @@ export class FirestoreRepository implements ListRepository {
     id: string,
     changes: ItemChanges,
     expectedRevision: number,
+    baseItem?: Item,
   ): Promise<void> {
-    return this.updateItems([{ id, changes, expectedRevision }])
+    return this.updateItems([{ id, changes, expectedRevision, baseItem }])
   }
 
   updateItems(updates: ItemUpdate[]): Promise<void> {
     return this.trackPendingOperation(async () => {
       await this.initialize()
-      for (const { id, changes, expectedRevision } of updates) {
-        await runTransaction(this.firestore, async (transaction) => {
-          const itemRef = doc(this.itemsCollection(), id)
-          const snapshot = await transaction.get(itemRef)
-          if (!snapshot.exists()) {
-            throw new Error(`Cannot update item "${id}": item was not found.`)
-          }
-          const serverRevision =
-            typeof snapshot.data().revision === 'number'
-              ? snapshot.data().revision
-              : 0
-          if (serverRevision !== expectedRevision) {
-            throw new ItemRevisionConflictError(
-              id,
-              expectedRevision,
-              serverRevision,
+      let conflict: ItemRevisionConflictError | null = null
+      for (const update of updates) {
+        const operation = await this.outbox.enqueueUpdate(
+          this.accountId,
+          this.householdId,
+          update.id,
+          update.changes,
+          update.expectedRevision,
+          update.baseItem,
+        )
+        try {
+          await this.executePendingItemOperation(operation)
+        } catch (error: unknown) {
+          if (error instanceof ItemRevisionConflictError) {
+            conflict = error
+          } else {
+            await this.outbox.markAttempt(
+              operation.operationId,
+              this.getErrorCode(error),
             )
           }
-          transaction.update(itemRef, {
-            ...changes,
-            updatedAt: serverTimestamp(),
-            revision: serverRevision + 1,
-          })
-        })
+        }
+      }
+      if (conflict) {
+        throw conflict
       }
     })
   }
@@ -300,34 +315,32 @@ export class FirestoreRepository implements ListRepository {
     })
   }
 
-  softDeleteItem(id: string, expectedRevision: number): Promise<void> {
+  softDeleteItem(
+    id: string,
+    expectedRevision: number,
+    baseItem?: Item,
+  ): Promise<void> {
     return this.trackPendingOperation(async () => {
       await this.initialize()
-      await runTransaction(this.firestore, async (transaction) => {
-        const itemRef = doc(this.itemsCollection(), id)
-        const snapshot = await transaction.get(itemRef)
-        if (!snapshot.exists()) {
-          throw new Error(
-            `Cannot soft-delete item "${id}": item was not found.`,
-          )
-        }
-        const serverRevision =
-          typeof snapshot.data().revision === 'number'
-            ? snapshot.data().revision
-            : 0
-        if (serverRevision !== expectedRevision) {
-          throw new ItemRevisionConflictError(
-            id,
-            expectedRevision,
-            serverRevision,
-          )
-        }
-        transaction.update(itemRef, {
-          deletedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          revision: serverRevision + 1,
-        })
-      })
+      const fallbackItem: Item = baseItem ?? {
+        id,
+        name: '',
+        qty: 0,
+        unit: 'szt',
+        categoryId: '',
+        checked: false,
+        recurring: false,
+        createdAt: 0,
+        updatedAt: 0,
+        deletedAt: null,
+        revision: expectedRevision,
+      }
+      const operation = await this.outbox.enqueueSoftDelete(
+        this.accountId,
+        this.householdId,
+        fallbackItem,
+      )
+      await this.executePendingItemOperation(operation)
     })
   }
 
@@ -415,6 +428,127 @@ export class FirestoreRepository implements ListRepository {
         await batch.commit()
       }
     })
+  }
+
+  async getPendingItemConflicts() {
+    await this.initialize()
+    return this.outbox.getConflicts(this.accountId, this.householdId)
+  }
+
+  async discardPendingItemConflict(operationId: string): Promise<void> {
+    await this.initialize()
+    await this.outbox.discardConflict(operationId)
+  }
+
+  private getErrorCode(error: unknown): string | null {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof (error as { code?: unknown }).code === 'string'
+    ) {
+      return (error as { code: string }).code
+    }
+    return null
+  }
+
+  private async executePendingItemOperation(
+    operation: import('./types').PendingItemOperation,
+  ): Promise<void> {
+    try {
+      await runTransaction(this.firestore, async (transaction) => {
+        const itemRef = doc(this.itemsCollection(), operation.itemId)
+        const snapshot = await transaction.get(itemRef)
+        if (!snapshot.exists()) {
+          throw new Error(
+            `Cannot update item "${operation.itemId}": item was not found.`,
+          )
+        }
+        const serverItem = itemFromFirestore(snapshot.id, snapshot.data())
+        const serverRevision = serverItem.revision ?? 0
+        if (serverRevision !== operation.expectedRevision) {
+          throw new ItemRevisionConflictError(
+            operation.itemId,
+            operation.expectedRevision,
+            serverRevision,
+            serverItem,
+          )
+        }
+        if (operation.kind === 'softDeleteItem') {
+          transaction.update(itemRef, {
+            deletedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            revision: serverRevision + 1,
+          })
+        } else {
+          transaction.update(itemRef, {
+            ...operation.changes,
+            updatedAt: serverTimestamp(),
+            revision: serverRevision + 1,
+          })
+        }
+      })
+      await this.outbox.markSucceeded(operation.operationId)
+      const remaining = await this.outbox.getPending(
+        this.accountId,
+        this.householdId,
+      )
+      this.outboxPending = remaining.length > 0
+      this.emitSyncStatus()
+    } catch (error: unknown) {
+      if (error instanceof ItemRevisionConflictError) {
+        const serverItem = error.serverItem ?? operation.baseItem
+        await this.outbox.markConflict(
+          operation.operationId,
+          serverItem,
+          this.getErrorCode(error),
+        )
+        throw error
+      }
+      const errorCode = this.getErrorCode(error)
+      await this.outbox.markAttempt(operation.operationId, errorCode)
+      if (errorCode === 'unavailable') {
+        this.outboxPending = true
+        this.emitSyncStatus()
+        return
+      }
+      throw error
+    }
+  }
+
+  private async retryPendingItems(): Promise<void> {
+    if (this.outboxRetry) {
+      return this.outboxRetry
+    }
+    this.outboxRetry = (async () => {
+      const operations = await this.outbox.getPending(
+        this.accountId,
+        this.householdId,
+      )
+      this.outboxPending = operations.length > 0
+      this.emitSyncStatus()
+      for (const operation of operations) {
+        try {
+          await this.executePendingItemOperation(operation)
+        } catch (error: unknown) {
+          if (error instanceof ItemRevisionConflictError) {
+            continue
+          }
+          break
+        }
+      }
+      const remaining = await this.outbox.getPending(
+        this.accountId,
+        this.householdId,
+      )
+      this.outboxPending = remaining.length > 0
+      this.emitSyncStatus()
+    })()
+    try {
+      await this.outboxRetry
+    } finally {
+      this.outboxRetry = undefined
+    }
   }
 
   async waitForPendingWrites(): Promise<void> {
@@ -524,6 +658,12 @@ export class FirestoreRepository implements ListRepository {
     metadata: SnapshotMetadata,
   ): void {
     this.collectionSyncMetadata[collectionName] = metadata
+    if (
+      this.collectionSyncMetadata.items?.fromCache === false &&
+      this.collectionSyncMetadata.categories?.fromCache === false
+    ) {
+      void this.retryPendingItems()
+    }
     this.emitSyncStatus(true)
   }
 
@@ -531,6 +671,7 @@ export class FirestoreRepository implements ListRepository {
     const metadata = Object.values(this.collectionSyncMetadata)
     const hasPendingChanges =
       this.pendingOperations.size > 0 ||
+      this.outboxPending ||
       metadata.some((entry) => entry?.hasPendingWrites === true)
     const hasServerSnapshots =
       this.collectionSyncMetadata.items?.fromCache === false &&

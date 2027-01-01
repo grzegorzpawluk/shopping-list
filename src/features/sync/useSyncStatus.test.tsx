@@ -30,6 +30,8 @@ function createRepository(status: RepositorySyncStatus) {
     upsertItem: async () => undefined,
     updateItem: async () => undefined,
     updateItems: async () => undefined,
+    getPendingItemConflicts: async () => [],
+    discardPendingItemConflict: async () => undefined,
     mergeItems: async () => undefined,
     softDeleteItem: async () => undefined,
     upsertCategory: async () => undefined,

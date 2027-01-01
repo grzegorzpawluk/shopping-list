@@ -88,6 +88,7 @@ export class DexieRepository implements ListRepository {
         if (!existing) {
           throw new Error(`Cannot update item "${id}": item was not found.`)
         }
+
         const serverRevision = existing.revision ?? 0
         if (serverRevision !== expectedRevision) {
           throw new ItemRevisionConflictError(
@@ -104,6 +105,16 @@ export class DexieRepository implements ListRepository {
         })
       }
     })
+  }
+
+  async getPendingItemConflicts(): Promise<
+    import('./pendingItemOutbox').PendingItemConflict[]
+  > {
+    return []
+  }
+
+  async discardPendingItemConflict(operationId: string): Promise<void> {
+    void operationId
   }
 
   async mergeItems(keepId: string, removeId: string): Promise<void> {

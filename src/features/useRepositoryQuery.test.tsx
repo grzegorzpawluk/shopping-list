@@ -29,6 +29,8 @@ function createRepository() {
     upsertItem: vi.fn(async () => undefined),
     updateItem: vi.fn(async () => undefined),
     updateItems: vi.fn(async () => undefined),
+    getPendingItemConflicts: vi.fn(async () => []),
+    discardPendingItemConflict: vi.fn(async () => undefined),
     mergeItems: vi.fn(async () => undefined),
     softDeleteItem: vi.fn(async () => undefined),
     upsertCategory: vi.fn(async () => undefined),
@@ -68,8 +70,7 @@ describe('useRepositoryQuery', () => {
           (
             callback: (items: Item[]) => void,
             onError: (error: unknown) => void,
-          ) =>
-            repository.subscribeItems(callback, onError),
+          ) => repository.subscribeItems(callback, onError),
           [repository],
         )
         return useRepositoryQuery<Item[]>(repository, subscribe)

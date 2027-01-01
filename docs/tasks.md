@@ -170,7 +170,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Nie implementować UI konfliktu ani trwałego outboxu w tym zadaniu.
   - FR-19, FR-20.
 
-- [ ] **T-46** Offline pending changes i konfliktowo-bezpieczna synchronizacja:
+- [x] **T-46** Offline pending changes i konfliktowo-bezpieczna synchronizacja:
   - Zależy od T-45.
   - Zaprojektować trwałą kolejkę/outbox Dexie/IndexedDB, jeśli audyt SDK potwierdzi, że SDK offline nie gwarantuje wymaganej kontroli rewizji po reload i reconnect.
   - Rejestrować bazową rewizję, zamierzone zmiany produktu, kolejność, status i identyfikator operacji; zapewnić retry bez powtórzenia skutków.

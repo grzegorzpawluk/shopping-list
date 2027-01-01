@@ -493,6 +493,7 @@ describe('ItemList', () => {
         item.id,
         { qty: 3 },
         item.revision ?? 1,
+        expect.objectContaining({ id: item.id }),
       ),
     )
     await expect(repository.getItems()).resolves.toEqual(

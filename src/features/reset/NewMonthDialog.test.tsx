@@ -21,6 +21,7 @@ const item = (overrides: Partial<Item>): Item => ({
   createdAt: 1,
   updatedAt: 1,
   deletedAt: null,
+  revision: 1,
   ...overrides,
 })
 
