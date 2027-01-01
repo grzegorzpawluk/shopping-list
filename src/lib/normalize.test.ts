@@ -9,4 +9,11 @@ describe('normalizeName', () => {
   it('returns an empty string for whitespace-only names', () => {
     expect(normalizeName(' \t\n ')).toBe('')
   })
+
+  it('normalizes Unicode, emoji, decorations, and punctuation for duplicate matching', () => {
+    expect(normalizeName('  Pomarańcze 🍊  ')).toBe('pomarancze')
+    expect(normalizeName('Masło - jeśli na promocji')).toBe(
+      'maslo jesli na promocji',
+    )
+  })
 })

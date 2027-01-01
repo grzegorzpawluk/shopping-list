@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Item } from '../data/types'
-import { findDuplicate, findDuplicateGroups, mergeQty } from './duplicates'
+import {
+  findDuplicate,
+  findDuplicateGroups,
+  findDuplicateMatch,
+  mergeQty,
+} from './duplicates'
 
 const existingItem: Item = {
   id: 'existing',
@@ -36,6 +41,43 @@ describe('findDuplicate', () => {
 
   it('does not match an empty normalized name', () => {
     expect(findDuplicate([existingItem], '   ')).toBeUndefined()
+  })
+
+  it('matches emoji and punctuation as deterministic normalized equivalents', () => {
+    expect(findDuplicate([existingItem], '  🥛 mLEkO!  ')).toBe(
+      existingItem,
+    )
+  })
+
+  it('distinguishes exact and similar duplicate matches', () => {
+    expect(findDuplicateMatch([existingItem], ' mleko ')).toEqual({
+      kind: 'exact',
+      item: existingItem,
+    })
+    expect(
+      findDuplicateMatch(
+        [{ ...existingItem, name: 'Masło' }],
+        'Masło jeśli na promocji',
+      )?.kind,
+    ).toBe('similar')
+  })
+
+  it('proposes an existing product for additional product information', () => {
+    expect(
+      findDuplicate(
+        [{ ...existingItem, name: 'Masło' }],
+        'Masło jeśli na promocji',
+      )?.name,
+    ).toBe('Masło')
+  })
+
+  it('does not propose unrelated products', () => {
+    expect(
+      findDuplicate(
+        [{ ...existingItem, name: 'Chleb' }],
+        'Herbata zielona',
+      ),
+    ).toBeUndefined()
   })
 })
 

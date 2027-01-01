@@ -7,8 +7,9 @@ export const strings = {
   addItemForm: 'Dodawanie produktu',
   addItemTitle: 'Dodaj produkt',
   addItemPlaceholder: 'Dodaj produkt…',
-  addToExisting: 'Dodaj do istniejącego',
+  addToExisting: 'Użyj istniejącego',
   addSeparately: 'Dodaj osobno',
+  useExisting: 'Użyj istniejącego',
   appTitle: 'Lista zakupów',
   syncLocal: 'Tryb lokalny',
   syncComplete: 'Zsynchronizowano',
@@ -143,6 +144,8 @@ export const strings = {
     `${name} już jest na liście (${qty} ${unit}).`,
   duplicateWillRestore: 'Produkt jest kupiony i zostanie przywrócony.',
   duplicateKeepSeparate: 'Pozostaw osobno',
+  duplicateSuggestion: (incomingName: string) =>
+    `Czy „${incomingName}” oznacza jeden z produktów na liście? Wpisana nazwa zostanie zachowana.`,
   duplicateSyncedDescription: (name: string, qty: number, unit: Unit) =>
     `Znaleziono duplikaty po synchronizacji. Po scaleniu pozostanie starszy wpis „${name}” (${qty} ${unit}).`,
   edit: 'Edytuj',

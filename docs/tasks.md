@@ -143,7 +143,7 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
 
 Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od T-45 i T-46.
 
-- [ ] **T-43** Ulepszona detekcja duplikatów produktu:
+- [x] **T-43** Ulepszona detekcja duplikatów produktu:
   - Zaimplementować dwustopniową detekcję: deterministyczną normalizację nazwy (trim, spacje, Unicode, diakrytyki, emoji/dekoracje) oraz lokalną, tanią podobieństwo nazw.
   - Nie traktować podobieństwa jako rozstrzygnięcia ani automatycznie usuwać dodatkowych informacji.
   - Zachować oryginalną nazwę i zawsze proponować wybór „użyj istniejącego” albo „dodaj osobno”.

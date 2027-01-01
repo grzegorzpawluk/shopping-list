@@ -396,6 +396,42 @@ describe('CreateItemModal', () => {
     )
   })
 
+  it('offers keeping a similar product separate and preserves its original name', async () => {
+    const user = userEvent.setup()
+    await saveItem({ name: 'Masło', unit: 'szt' })
+    render(<CreateItemModal repository={repository} />)
+    await openAddDialog(user)
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: strings.saveItem }),
+      ).toBeEnabled(),
+    )
+    await user.type(
+      screen.getByRole('searchbox', { name: strings.itemName }),
+      'Masło jeśli na promocji{Enter}',
+    )
+
+    expect(
+      await screen.findByText(
+        strings.duplicateSuggestion('Masło jeśli na promocji'),
+      ),
+    ).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.addSeparately }),
+    )
+
+    await waitFor(async () => {
+      const savedItems = await repository.getItems()
+      expect(savedItems).toHaveLength(2)
+      expect(savedItems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Masło jeśli na promocji' }),
+        ]),
+      )
+    })
+  })
+
   it('offers adding separately without summing incomparable units', async () => {
     const user = userEvent.setup()
     await saveItem({ unit: 'kg' })

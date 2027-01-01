@@ -581,6 +581,9 @@ export function ProductFormModal({
 
           {pendingDuplicate && mergeResult && (
             <DuplicateDialog
+              description={strings.duplicateSuggestion(
+                pendingDuplicate.incoming.name,
+              )}
               error={error}
               existing={pendingDuplicate.existing}
               incoming={pendingDuplicate.incoming}
