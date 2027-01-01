@@ -95,6 +95,8 @@ export function ProductFormModal({
     mode === 'edit' ? (initialProduct?.recurring ?? false) : false,
   )
   const [error, setError] = useState<string | null>(null)
+  const [nameError, setNameError] = useState<string | null>(null)
+  const [quantityError, setQuantityError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [pendingDuplicate, setPendingDuplicate] =
     useState<PendingDuplicate | null>(null)
@@ -126,7 +128,9 @@ export function ProductFormModal({
     !categoriesUnavailable &&
     !items.isLoading &&
     !itemsUnavailable
-  const errorId = 'product-form-error'
+  const generalErrorId = 'product-form-error'
+  const nameErrorId = 'product-form-name-error'
+  const quantityErrorId = 'product-form-quantity-error'
   const title =
     mode === 'edit'
       ? strings.editItemTitle(initialProduct?.name ?? '')
@@ -144,7 +148,13 @@ export function ProductFormModal({
   function resetCreateName() {
     setName('')
     setError(null)
+    setNameError(null)
     requestAnimationFrame(() => nameInputRef.current?.focus())
+  }
+
+  function isValidQuantity(value: string) {
+    const parsedQuantity = Number(value)
+    return Number.isFinite(parsedQuantity) && parsedQuantity > 0
   }
 
   function scheduleMergeUndo(item: Item) {
@@ -198,17 +208,26 @@ export function ProductFormModal({
     }
 
     const trimmedName = name.trim()
+    const nextNameError = trimmedName ? null : strings.itemNameRequired
+    const nextQuantityError = isValidQuantity(quantity)
+      ? null
+      : strings.quantityInvalid
+    setNameError(nextNameError)
+    setQuantityError(nextQuantityError)
+
     if (!trimmedName) {
-      setError(strings.itemNameRequired)
       nameInputRef.current?.focus()
+    }
+
+    if (!trimmedName || nextQuantityError) {
+      if (trimmedName) {
+        document.getElementById('product-form-quantity')?.focus()
+      }
+      setError(null)
       return
     }
 
     const parsedQuantity = Number(quantity)
-    if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
-      setError(strings.quantityInvalid)
-      return
-    }
 
     if (categoriesUnavailable || categories.isLoading) {
       setError(strings.categoriesUnavailable)
@@ -403,18 +422,24 @@ export function ProductFormModal({
             {strings.itemName}
             <input
               aria-describedby={
-                error || categories.hasError || items.hasError
-                  ? errorId
+                nameError
+                  ? nameErrorId
                   : undefined
               }
-              aria-invalid={error === strings.itemNameRequired}
+              aria-invalid={nameError ? 'true' : undefined}
               aria-required="true"
-              className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+              className={`mt-1 min-h-11 w-full rounded-lg border bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:bg-slate-800 dark:text-white ${
+                nameError
+                  ? 'border-red-700 dark:border-red-400'
+                  : 'border-slate-300 dark:border-slate-600'
+              }`}
               data-autofocus="true"
               id="product-form-name"
               name="productName"
               onChange={(event) => {
-                setName(event.currentTarget.value)
+                const nextName = event.currentTarget.value
+                setName(nextName)
+                setNameError(nextName.trim() ? null : nameError)
                 setError(null)
               }}
               placeholder={
@@ -426,6 +451,14 @@ export function ProductFormModal({
               autoCapitalize="sentences"
               value={name}
             />
+            {nameError && (
+              <p
+                className="mt-1 text-sm text-red-700 dark:text-red-300"
+                id={nameErrorId}
+              >
+                {nameError}
+              </p>
+            )}
           </label>
 
           <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
@@ -436,15 +469,23 @@ export function ProductFormModal({
               {strings.quantity}
               <input
                 aria-describedby={
-                  error === strings.quantityInvalid ? errorId : undefined
+                  quantityError ? quantityErrorId : undefined
                 }
-                aria-invalid={error === strings.quantityInvalid}
-                className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+                aria-invalid={quantityError ? 'true' : undefined}
+                className={`mt-1 min-h-11 w-full rounded-lg border bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:bg-slate-800 dark:text-white ${
+                  quantityError
+                    ? 'border-red-700 dark:border-red-400'
+                    : 'border-slate-300 dark:border-slate-600'
+                }`}
                 id="product-form-quantity"
                 inputMode="decimal"
                 name="productQuantity"
                 onChange={(event) => {
-                  setQuantity(event.currentTarget.value)
+                  const nextQuantity = event.currentTarget.value
+                  setQuantity(nextQuantity)
+                  setQuantityError(
+                    isValidQuantity(nextQuantity) ? null : quantityError,
+                  )
                   setError(null)
                 }}
                 step="any"
@@ -453,6 +494,14 @@ export function ProductFormModal({
                 autoCapitalize="sentences"
                 value={quantity}
               />
+              {quantityError && (
+                <p
+                  className="mt-1 text-sm text-red-700 dark:text-red-300"
+                  id={quantityErrorId}
+                >
+                  {quantityError}
+                </p>
+              )}
             </label>
 
             <label className="text-sm font-medium" htmlFor="product-form-unit">
@@ -519,7 +568,7 @@ export function ProductFormModal({
           {(error || categoriesUnavailable || itemsUnavailable) && (
             <p
               className="mt-3 text-sm text-red-700 dark:text-red-300"
-              id={errorId}
+              id={generalErrorId}
               role="alert"
             >
               {categoriesUnavailable

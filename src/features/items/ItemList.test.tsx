@@ -986,9 +986,7 @@ describe('ItemList', () => {
     const saveButton = screen.getByRole('button', { name: strings.saveItem })
     await user.clear(nameInput)
     await user.click(saveButton)
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      strings.itemNameRequired,
-    )
+    expect(screen.getByText(strings.itemNameRequired)).toBeInTheDocument()
 
     await user.type(nameInput, 'Jogurt')
     const quantityInput = screen.getByRole('searchbox', {
@@ -997,7 +995,7 @@ describe('ItemList', () => {
     await user.clear(quantityInput)
     await user.type(quantityInput, '0')
     await user.click(saveButton)
-    expect(screen.getByRole('alert')).toHaveTextContent(strings.quantityInvalid)
+    expect(screen.getByText(strings.quantityInvalid)).toBeInTheDocument()
 
     await user.clear(quantityInput)
     await user.type(quantityInput, '2.5')

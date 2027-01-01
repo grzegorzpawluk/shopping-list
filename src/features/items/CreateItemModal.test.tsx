@@ -158,8 +158,60 @@ describe('CreateItemModal', () => {
     await waitFor(() => expect(submitButton).toBeEnabled())
     await user.click(submitButton)
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Podaj nazwę produktu.')
+    expect(screen.getByText(strings.itemNameRequired)).toBeInTheDocument()
     await expect(repository.getItems()).resolves.toEqual([])
+  })
+
+  it('shows and clears multiple field errors while preserving valid corrections', async () => {
+    const user = userEvent.setup()
+    render(<CreateItemModal repository={repository} />)
+    await openAddDialog(user)
+
+    const nameInput = screen.getByRole('searchbox', {
+      name: strings.itemName,
+    })
+    const quantityInput = screen.getByRole('searchbox', {
+      name: strings.quantity,
+    })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: strings.saveItem })).toBeEnabled(),
+    )
+
+    await user.clear(quantityInput)
+    await user.type(quantityInput, '0')
+    await user.click(screen.getByRole('button', { name: strings.saveItem }))
+
+    expect(screen.getByText(strings.itemNameRequired)).toBeInTheDocument()
+    expect(screen.getByText(strings.quantityInvalid)).toBeInTheDocument()
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true')
+    expect(nameInput).toHaveAttribute(
+      'aria-describedby',
+      'product-form-name-error',
+    )
+    expect(quantityInput).toHaveAttribute('aria-invalid', 'true')
+    expect(quantityInput).toHaveAttribute(
+      'aria-describedby',
+      'product-form-quantity-error',
+    )
+    await expect(repository.getItems()).resolves.toEqual([])
+
+    await user.type(nameInput, 'Mleko')
+    await user.clear(quantityInput)
+    await user.type(quantityInput, '2')
+
+    expect(
+      screen.queryByText(strings.itemNameRequired),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(strings.quantityInvalid),
+    ).not.toBeInTheDocument()
+    expect(nameInput).not.toHaveAttribute('aria-invalid')
+    expect(quantityInput).not.toHaveAttribute('aria-invalid')
+
+    await user.click(screen.getByRole('button', { name: strings.saveItem }))
+    await waitFor(async () => {
+      await expect(repository.getItems()).resolves.toHaveLength(1)
+    })
   })
 
   it('adds defaults with Enter and keeps focus in the name field', async () => {
@@ -255,9 +307,7 @@ describe('CreateItemModal', () => {
       'Mąka{Enter}',
     )
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Ilość musi być większa od zera.',
-    )
+    expect(screen.getByText(strings.quantityInvalid)).toBeInTheDocument()
     await expect(repository.getItems()).resolves.toEqual([])
   })
 

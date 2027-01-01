@@ -151,7 +151,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Rozszerzyć logikę i testy istniejącego `normalizeName`/`findDuplicate`; nie zmieniać modelu danych ani konkurencyjnych zapisów tworzenia.
   - FR-1a, FR-20.
 
-- [ ] **T-44** Ulepszona inline validation formularza produktu:
+- [x] **T-44** Ulepszona inline validation formularza produktu:
   - Przejrzeć i rozszerzyć wspólne `ProductFormModal` oraz wszystkie związane formularze tworzenia i edycji, bez równoległej implementacji walidacji.
   - Puste pola nazwy i niepoprawną ilość oznaczać czerwonym borderem i krótkim komunikatem bezpośrednio pod polem.
   - Dla nazwy użyć `Podaj nazwę produktu.`, dla ilości `Podaj prawidłową ilość.`

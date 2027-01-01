@@ -182,7 +182,7 @@ export const strings = {
   pwaUpdateNow: 'Aktualizuj',
   quantity: 'Ilość',
   quantityControls: (name: string) => `Ilość produktu ${name}`,
-  quantityInvalid: 'Ilość musi być większa od zera.',
+  quantityInvalid: 'Podaj prawidłową ilość.',
   recurring: 'Stały produkt',
   restoreAndMerge: 'Przywróć i dodaj ilość',
   searchItems: 'Szukaj produktów',
