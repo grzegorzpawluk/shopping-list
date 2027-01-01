@@ -280,9 +280,7 @@ function ItemListContent({
       ) {
         const first = group[firstIndex]
         const second = group[secondIndex]
-        if (
-          !dismissedDuplicatePairs.has(duplicatePairKey(first, second))
-        ) {
+        if (!dismissedDuplicatePairs.has(duplicatePairKey(first, second))) {
           duplicateCandidate = { keep: first, remove: second }
           break
         }
@@ -314,10 +312,7 @@ function ItemListContent({
   )
 
   useEffect(() => {
-    if (
-      auth.status !== 'authenticated' ||
-      signOutDialogUser !== auth.user
-    ) {
+    if (auth.status !== 'authenticated' || signOutDialogUser !== auth.user) {
       signOutAbortController.current?.abort()
       signOutAbortController.current = null
     }
@@ -408,7 +403,10 @@ function ItemListContent({
   function scheduleDeletionUndo(item: Item, sequence: number) {
     const entry: DeletionUndoEntry = {
       id: crypto.randomUUID(),
-      item,
+      item: {
+        ...item,
+        revision: (item.revision ?? 0) + 1,
+      },
       sequence,
       timerVersion: 0,
     }
@@ -427,7 +425,7 @@ function ItemListContent({
 
   async function handleToggle(item: Item, checked: boolean): Promise<boolean> {
     try {
-      await actions.updateItem(item.id, { checked })
+      await actions.updateItem(item.id, { checked }, item.revision ?? 0)
       setActionError(null)
       return true
     } catch (error: unknown) {
@@ -441,7 +439,7 @@ function ItemListContent({
     quantity: number,
   ): Promise<boolean> {
     try {
-      await actions.updateItem(item.id, { qty: quantity })
+      await actions.updateItem(item.id, { qty: quantity }, item.revision ?? 0)
       setActionError(null)
       return true
     } catch (error: unknown) {
@@ -453,7 +451,7 @@ function ItemListContent({
   async function handleDelete(item: Item) {
     const sequence = ++deletionSequence.current
     try {
-      await actions.softDeleteItem(item.id)
+      await actions.softDeleteItem(item.id, item.revision ?? 0)
       setActionError(null)
       scheduleDeletionUndo(item, sequence)
     } catch (error: unknown) {
@@ -475,11 +473,17 @@ function ItemListContent({
     setRestoringDeletionIds((current) => new Set(current).add(entry.id))
     updateDeletionUndos((entries) =>
       entries.map((current) =>
-        current.id === entry.id ? { ...current, restoreError: undefined } : current,
+        current.id === entry.id
+          ? { ...current, restoreError: undefined }
+          : current,
       ),
     )
     try {
-      await actions.updateItem(entry.item.id, { deletedAt: null })
+      await actions.updateItem(
+        entry.item.id,
+        { deletedAt: null },
+        entry.item.revision ?? 0,
+      )
       setActionError(null)
       if (deletionUndosRef.current.some(({ id }) => id === entry.id)) {
         dismissDeletionToast(entry)
@@ -525,6 +529,7 @@ function ItemListContent({
         return {
           id: target.id,
           changes: changedItemFields(current, target),
+          expectedRevision: current.revision ?? 0,
         }
       })
       await actions.updateItems(updates)
@@ -555,11 +560,7 @@ function ItemListContent({
             normalizeName(duplicateCandidate.keep.name),
         )
         if (group) {
-          for (
-            let firstIndex = 0;
-            firstIndex < group.length;
-            firstIndex += 1
-          ) {
+          for (let firstIndex = 0; firstIndex < group.length; firstIndex += 1) {
             for (
               let secondIndex = firstIndex + 1;
               secondIndex < group.length;
@@ -1180,7 +1181,10 @@ function ItemListContent({
               </Button>
             )}
             {auth.error && auth.error !== strings.authNotAllowed && (
-              <p className="text-sm text-red-700 dark:text-red-300" role="alert">
+              <p
+                className="text-sm text-red-700 dark:text-red-300"
+                role="alert"
+              >
                 {auth.error}
               </p>
             )}

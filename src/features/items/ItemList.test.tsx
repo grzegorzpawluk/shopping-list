@@ -115,8 +115,12 @@ class SharedDexieRepository extends FirestoreRepository {
     return this.localRepository.upsertItem(item)
   }
 
-  override updateItem(id: string, changes: Parameters<DexieRepository['updateItem']>[1]) {
-    return this.localRepository.updateItem(id, changes)
+  override updateItem(
+    id: string,
+    changes: Parameters<DexieRepository['updateItem']>[1],
+    expectedRevision: number,
+  ) {
+    return this.localRepository.updateItem(id, changes, expectedRevision)
   }
 
   override updateItems(updates: Parameters<DexieRepository['updateItems']>[0]) {
@@ -127,11 +131,13 @@ class SharedDexieRepository extends FirestoreRepository {
     return this.localRepository.mergeItems(keepId, removeId)
   }
 
-  override softDeleteItem(id: string) {
-    return this.localRepository.softDeleteItem(id)
+  override softDeleteItem(id: string, expectedRevision: number) {
+    return this.localRepository.softDeleteItem(id, expectedRevision)
   }
 
-  override upsertCategory(category: Parameters<DexieRepository['upsertCategory']>[0]) {
+  override upsertCategory(
+    category: Parameters<DexieRepository['upsertCategory']>[0],
+  ) {
     return this.localRepository.upsertCategory(category)
   }
 
@@ -235,9 +241,7 @@ describe('ItemList', () => {
     expect(
       screen.queryByRole('dialog', { name: strings.authAccessDeniedTitle }),
     ).not.toBeInTheDocument()
-    expect(clearError).toHaveBeenCalledTimes(
-      clearErrorCallsBeforeContinue + 1,
-    )
+    expect(clearError).toHaveBeenCalledTimes(clearErrorCallsBeforeContinue + 1)
     expect(await repository.getItems()).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: existingItem.id, deletedAt: null }),
@@ -297,7 +301,11 @@ describe('ItemList', () => {
     })
     expect(await repository.getItems()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: keep.id, deletedAt: null, qty: keep.qty }),
+        expect.objectContaining({
+          id: keep.id,
+          deletedAt: null,
+          qty: keep.qty,
+        }),
         expect.objectContaining({
           id: remove.id,
           deletedAt: null,
@@ -306,7 +314,9 @@ describe('ItemList', () => {
       ]),
     )
 
-    await user.click(screen.getByRole('button', { name: strings.mergeProducts }))
+    await user.click(
+      screen.getByRole('button', { name: strings.mergeProducts }),
+    )
 
     await waitFor(async () => {
       const savedItems = await repository.getItems()
@@ -372,11 +382,15 @@ describe('ItemList', () => {
     await screen.findByRole('dialog', {
       name: strings.duplicateTitle(keep.name, keep.qty, keep.unit),
     })
-    await user.click(screen.getByRole('button', { name: strings.mergeProducts }))
+    await user.click(
+      screen.getByRole('button', { name: strings.mergeProducts }),
+    )
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Spróbuj ponownie.',
     )
-    await user.click(screen.getByRole('button', { name: strings.mergeProducts }))
+    await user.click(
+      screen.getByRole('button', { name: strings.mergeProducts }),
+    )
     await waitFor(async () =>
       expect(
         (await repository.getItems()).find(({ id }) => id === remove.id)
@@ -475,7 +489,11 @@ describe('ItemList', () => {
     await user.click(screen.getByRole('button', { name: strings.saveItem }))
 
     await waitFor(() =>
-      expect(updateItem).toHaveBeenCalledWith(item.id, { qty: 3 }),
+      expect(updateItem).toHaveBeenCalledWith(
+        item.id,
+        { qty: 3 },
+        item.revision ?? 1,
+      ),
     )
     await expect(repository.getItems()).resolves.toEqual(
       expect.arrayContaining([
@@ -1411,9 +1429,9 @@ describe('ItemList', () => {
     })
     const updateItem = vi
       .spyOn(repository, 'updateItem')
-      .mockImplementation(async (id, changes) => {
+      .mockImplementation(async (id, changes, expectedRevision) => {
         await restorePending
-        await originalUpdateItem(id, changes)
+        await originalUpdateItem(id, changes, expectedRevision)
       })
     render(<ItemList repository={repository} />)
     await screen.findByRole('checkbox', {

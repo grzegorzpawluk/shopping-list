@@ -52,6 +52,21 @@ export class ShoppingListDatabase extends Dexie {
           deletedAt: null,
         })
       })
+
+    this.version(3)
+      .stores({
+        items:
+          'id, categoryId, checked, recurring, createdAt, updatedAt, deletedAt',
+        categories: 'id, name, order, updatedAt, deletedAt',
+      })
+      .upgrade(async (transaction) => {
+        const itemsTable = transaction.table<Item, string>('items')
+        await itemsTable.toCollection().modify((item) => {
+          if (typeof item.revision !== 'number') {
+            item.revision = 0
+          }
+        })
+      })
   }
 }
 

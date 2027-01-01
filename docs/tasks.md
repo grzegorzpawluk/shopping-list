@@ -160,7 +160,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Testy wielokrotnych błędów, korekty pól, dostępności i zachowania valid save.
   - FR-18, FR-22.
 
-- [ ] **T-45** Kontrola rewizji i wykrywanie konfliktów edycji produktu:
+- [x] **T-45** Kontrola rewizji i wykrywanie konfliktów edycji produktu:
   - Zaprojektować i zaimplementować rewizję kompletnego dokumentu produktu oraz bazową rewizję przechwyconą przy rozpoczęciu edycji.
   - Każdy konkurencyjny zapis tego samego produktu — nawet różnych pól — musi być atomowo porównany z serwerową wersją i utworzyć konflikt przy `revision` mismatch.
   - Użyć Firestore transaction lub równoważnego atomowego mechanizmu; zwykłe porównanie po stronie klienta i następny ordinary write jest niedozwolone.

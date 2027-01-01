@@ -14,7 +14,10 @@ const PROJECT_ID = 'shopping-list-conflicts'
 const HOUSEHOLD_ID = 'conflict-test-household'
 const OWNER = { uid: 'conflict-owner', email: 'owner@example.test' }
 const MEMBER = { uid: 'conflict-member', email: 'member@example.test' }
-const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8')
+const rules = readFileSync(
+  new URL('../firestore.rules', import.meta.url),
+  'utf8',
+)
 const baseItem: Item = {
   id: 'item-1',
   name: 'Mleko',
@@ -26,6 +29,7 @@ const baseItem: Item = {
   createdAt: 1,
   updatedAt: 1,
   deletedAt: null,
+  revision: 1,
 }
 
 describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
@@ -93,20 +97,20 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
       await testEnv?.cleanup()
     })
 
-    it('preserves different-field edits and applies same-field writes in commit order', async () => {
+    it('rejects concurrent edits after the server revision changes', async () => {
       await ownerRepository.upsertItem(baseItem)
-      await Promise.all([
-        ownerRepository.updateItem(baseItem.id, { checked: true }),
-        memberRepository.updateItem(baseItem.id, { qty: 4 }),
-      ])
+      await ownerRepository.updateItem(baseItem.id, { checked: true }, 1)
 
-      let [saved] = await ownerRepository.getItems()
-      expect(saved).toMatchObject({ checked: true, qty: 4 })
+      await expect(
+        memberRepository.updateItem(baseItem.id, { qty: 4 }, 1),
+      ).rejects.toMatchObject({
+        name: 'ItemRevisionConflictError',
+        expectedRevision: 1,
+        serverRevision: 2,
+      })
 
-      await ownerRepository.updateItem(baseItem.id, { qty: 2 })
-      await memberRepository.updateItem(baseItem.id, { qty: 7 })
-      ;[saved] = await ownerRepository.getItems()
-      expect(saved.qty).toBe(7)
+      const [saved] = await ownerRepository.getItems()
+      expect(saved).toMatchObject({ checked: true, qty: 1, revision: 2 })
     })
 
     it('merges duplicate documents atomically and keeps the selected document ID', async () => {

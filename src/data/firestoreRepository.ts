@@ -22,6 +22,7 @@ import type {
   RepositoryErrorHandler,
   RepositorySyncStatus,
 } from './repository'
+import { ItemRevisionConflictError } from './repository'
 import type { Category, Item } from './types'
 import { mergeQty } from '../lib/duplicates'
 import { normalizeName } from '../lib/normalize'
@@ -79,6 +80,7 @@ function itemFromFirestore(id: string, data: DocumentData): Item {
     createdAt: timestampToUnixMs(data.createdAt),
     updatedAt: timestampToUnixMs(data.updatedAt),
     deletedAt: nullableTimestampToUnixMs(data.deletedAt),
+    revision: typeof data.revision === 'number' ? data.revision : 0,
   }
 }
 
@@ -106,10 +108,7 @@ export class FirestoreRepository implements ListRepository {
   private readonly firestore: Firestore
   private readonly householdId: string
 
-  constructor(
-    firestore: Firestore,
-    householdId: string,
-  ) {
+  constructor(firestore: Firestore, householdId: string) {
     this.firestore = firestore
     this.householdId = householdId
   }
@@ -179,41 +178,68 @@ export class FirestoreRepository implements ListRepository {
   upsertItem(item: Item): Promise<void> {
     return this.trackPendingOperation(async () => {
       await this.initialize()
-      await setDoc(
-        doc(this.itemsCollection(), item.id),
-        {
-          name: item.name,
-          qty: item.qty,
-          unit: item.unit,
-          categoryId: item.categoryId,
-          checked: item.checked,
-          recurring: item.recurring,
-          createdAt: Timestamp.fromMillis(item.createdAt),
-          updatedAt: serverTimestamp(),
-          deletedAt: item.deletedAt === null ? null : serverTimestamp(),
-        },
-        { merge: true },
-      )
+      await runTransaction(this.firestore, async (transaction) => {
+        const itemRef = doc(this.itemsCollection(), item.id)
+        const snapshot = await transaction.get(itemRef)
+        const existingRevision =
+          snapshot.exists() && typeof snapshot.data().revision === 'number'
+            ? snapshot.data().revision
+            : 0
+        transaction.set(
+          itemRef,
+          {
+            name: item.name,
+            qty: item.qty,
+            unit: item.unit,
+            categoryId: item.categoryId,
+            checked: item.checked,
+            recurring: item.recurring,
+            createdAt: Timestamp.fromMillis(item.createdAt),
+            updatedAt: serverTimestamp(),
+            deletedAt: item.deletedAt === null ? null : serverTimestamp(),
+            revision: snapshot.exists() ? existingRevision + 1 : 1,
+          },
+          { merge: true },
+        )
+      })
     })
   }
 
-  updateItem(id: string, changes: ItemChanges): Promise<void> {
-    return this.updateItems([{ id, changes }])
+  updateItem(
+    id: string,
+    changes: ItemChanges,
+    expectedRevision: number,
+  ): Promise<void> {
+    return this.updateItems([{ id, changes, expectedRevision }])
   }
 
   updateItems(updates: ItemUpdate[]): Promise<void> {
     return this.trackPendingOperation(async () => {
       await this.initialize()
-      for (let index = 0; index < updates.length; index += 450) {
-        const batch = writeBatch(this.firestore)
-        const chunk = updates.slice(index, index + 450)
-        for (const { id, changes } of chunk) {
-          batch.update(doc(this.itemsCollection(), id), {
+      for (const { id, changes, expectedRevision } of updates) {
+        await runTransaction(this.firestore, async (transaction) => {
+          const itemRef = doc(this.itemsCollection(), id)
+          const snapshot = await transaction.get(itemRef)
+          if (!snapshot.exists()) {
+            throw new Error(`Cannot update item "${id}": item was not found.`)
+          }
+          const serverRevision =
+            typeof snapshot.data().revision === 'number'
+              ? snapshot.data().revision
+              : 0
+          if (serverRevision !== expectedRevision) {
+            throw new ItemRevisionConflictError(
+              id,
+              expectedRevision,
+              serverRevision,
+            )
+          }
+          transaction.update(itemRef, {
             ...changes,
             updatedAt: serverTimestamp(),
+            revision: serverRevision + 1,
           })
-        }
-        await batch.commit()
+        })
       }
     })
   }
@@ -234,17 +260,24 @@ export class FirestoreRepository implements ListRepository {
         ])
 
         if (!keepSnapshot.exists() || !removeSnapshot.exists()) {
-          throw new Error('Cannot merge items: active duplicates were not found.')
+          throw new Error(
+            'Cannot merge items: active duplicates were not found.',
+          )
         }
 
         const keep = itemFromFirestore(keepSnapshot.id, keepSnapshot.data())
-        const remove = itemFromFirestore(removeSnapshot.id, removeSnapshot.data())
+        const remove = itemFromFirestore(
+          removeSnapshot.id,
+          removeSnapshot.data(),
+        )
         if (
           keep.deletedAt !== null ||
           remove.deletedAt !== null ||
           normalizeName(keep.name) !== normalizeName(remove.name)
         ) {
-          throw new Error('Cannot merge items: active duplicates were not found.')
+          throw new Error(
+            'Cannot merge items: active duplicates were not found.',
+          )
         }
 
         const result = mergeQty(keep, remove)
@@ -256,21 +289,44 @@ export class FirestoreRepository implements ListRepository {
           qty: result.qty,
           checked: false,
           updatedAt: serverTimestamp(),
+          revision: (keep.revision ?? 0) + 1,
         })
         transaction.update(removeRef, {
           deletedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
+          revision: (remove.revision ?? 0) + 1,
         })
       })
     })
   }
 
-  softDeleteItem(id: string): Promise<void> {
+  softDeleteItem(id: string, expectedRevision: number): Promise<void> {
     return this.trackPendingOperation(async () => {
       await this.initialize()
-      await updateDoc(doc(this.itemsCollection(), id), {
-        deletedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      await runTransaction(this.firestore, async (transaction) => {
+        const itemRef = doc(this.itemsCollection(), id)
+        const snapshot = await transaction.get(itemRef)
+        if (!snapshot.exists()) {
+          throw new Error(
+            `Cannot soft-delete item "${id}": item was not found.`,
+          )
+        }
+        const serverRevision =
+          typeof snapshot.data().revision === 'number'
+            ? snapshot.data().revision
+            : 0
+        if (serverRevision !== expectedRevision) {
+          throw new ItemRevisionConflictError(
+            id,
+            expectedRevision,
+            serverRevision,
+          )
+        }
+        transaction.update(itemRef, {
+          deletedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          revision: serverRevision + 1,
+        })
       })
     })
   }
@@ -308,26 +364,33 @@ export class FirestoreRepository implements ListRepository {
     return this.trackPendingOperation(async () => {
       await this.initialize()
       for (let index = 0; index < (changes.items?.length ?? 0); index += 450) {
-        const batch = writeBatch(this.firestore)
         const chunk = changes.items!.slice(index, index + 450)
         for (const item of chunk) {
-          batch.set(
-            doc(this.itemsCollection(), item.id),
-            {
-              name: item.name,
-              qty: item.qty,
-              unit: item.unit,
-              categoryId: item.categoryId,
-              checked: item.checked,
-              recurring: item.recurring,
-              createdAt: Timestamp.fromMillis(item.createdAt),
-              updatedAt: serverTimestamp(),
-              deletedAt: item.deletedAt === null ? null : serverTimestamp(),
-            },
-            { merge: true },
-          )
+          await runTransaction(this.firestore, async (transaction) => {
+            const itemRef = doc(this.itemsCollection(), item.id)
+            const snapshot = await transaction.get(itemRef)
+            const serverRevision =
+              snapshot.exists() && typeof snapshot.data().revision === 'number'
+                ? snapshot.data().revision
+                : 0
+            transaction.set(
+              itemRef,
+              {
+                name: item.name,
+                qty: item.qty,
+                unit: item.unit,
+                categoryId: item.categoryId,
+                checked: item.checked,
+                recurring: item.recurring,
+                createdAt: Timestamp.fromMillis(item.createdAt),
+                updatedAt: serverTimestamp(),
+                deletedAt: item.deletedAt === null ? null : serverTimestamp(),
+                revision: serverRevision + 1,
+              },
+              { merge: true },
+            )
+          })
         }
-        await batch.commit()
       }
 
       for (
@@ -344,8 +407,7 @@ export class FirestoreRepository implements ListRepository {
               name: category.name,
               order: category.order,
               updatedAt: serverTimestamp(),
-              deletedAt:
-                category.deletedAt === null ? null : serverTimestamp(),
+              deletedAt: category.deletedAt === null ? null : serverTimestamp(),
             },
             { merge: true },
           )

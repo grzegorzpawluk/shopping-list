@@ -6,6 +6,7 @@ import type {
   RepositoryErrorHandler,
   RepositorySyncStatus,
 } from './repository'
+import { ItemRevisionConflictError } from './repository'
 import type { ShoppingListDatabase } from './db'
 import { mergeQty } from '../lib/duplicates'
 import { normalizeName } from '../lib/normalize'
@@ -59,25 +60,48 @@ export class DexieRepository implements ListRepository {
 
   async upsertItem(item: Item): Promise<void> {
     await this.ensureInitialized()
-    await this.database.items.put(item)
+    await this.database.transaction('rw', this.database.items, async () => {
+      const existing = await this.database.items.get(item.id)
+      const revision =
+        existing && typeof existing.revision === 'number'
+          ? existing.revision + 1
+          : typeof item.revision === 'number'
+            ? item.revision
+            : 1
+      await this.database.items.put({ ...item, revision })
+    })
   }
 
-  async updateItem(id: string, changes: ItemChanges): Promise<void> {
-    await this.updateItems([{ id, changes }])
+  async updateItem(
+    id: string,
+    changes: ItemChanges,
+    expectedRevision: number,
+  ): Promise<void> {
+    await this.updateItems([{ id, changes, expectedRevision }])
   }
 
   async updateItems(updates: ItemUpdate[]): Promise<void> {
     await this.ensureInitialized()
     await this.database.transaction('rw', this.database.items, async () => {
-      for (const { id, changes } of updates) {
-        const affectedRows = await this.database.items.update(id, {
-          ...changes,
-          updatedAt: Date.now(),
-        })
-
-        if (affectedRows === 0) {
+      for (const { id, changes, expectedRevision } of updates) {
+        const existing = await this.database.items.get(id)
+        if (!existing) {
           throw new Error(`Cannot update item "${id}": item was not found.`)
         }
+        const serverRevision = existing.revision ?? 0
+        if (serverRevision !== expectedRevision) {
+          throw new ItemRevisionConflictError(
+            id,
+            expectedRevision,
+            serverRevision,
+          )
+        }
+        await this.database.items.put({
+          ...existing,
+          ...changes,
+          updatedAt: Date.now(),
+          revision: serverRevision + 1,
+        })
       }
     })
   }
@@ -108,25 +132,39 @@ export class DexieRepository implements ListRepository {
         qty: result.qty,
         checked: false,
         updatedAt: timestamp,
+        revision: (keep.revision ?? 0) + 1,
       })
       await this.database.items.update(removeId, {
         deletedAt: timestamp,
         updatedAt: timestamp,
+        revision: (remove.revision ?? 0) + 1,
       })
     })
   }
 
-  async softDeleteItem(id: string): Promise<void> {
+  async softDeleteItem(id: string, expectedRevision: number): Promise<void> {
     await this.ensureInitialized()
     const timestamp = Date.now()
-    const affectedRows = await this.database.items.update(id, {
-      deletedAt: timestamp,
-      updatedAt: timestamp,
+    await this.database.transaction('rw', this.database.items, async () => {
+      const existing = await this.database.items.get(id)
+      if (!existing) {
+        throw new Error(`Cannot soft-delete item "${id}": item was not found.`)
+      }
+      const serverRevision = existing.revision ?? 0
+      if (serverRevision !== expectedRevision) {
+        throw new ItemRevisionConflictError(
+          id,
+          expectedRevision,
+          serverRevision,
+        )
+      }
+      await this.database.items.put({
+        ...existing,
+        deletedAt: timestamp,
+        updatedAt: timestamp,
+        revision: serverRevision + 1,
+      })
     })
-
-    if (affectedRows === 0) {
-      throw new Error(`Cannot soft-delete item "${id}": item was not found.`)
-    }
   }
 
   async upsertCategory(category: Category): Promise<void> {

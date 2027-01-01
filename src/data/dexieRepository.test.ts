@@ -20,6 +20,7 @@ const item: Item = {
   createdAt: 1,
   updatedAt: 1,
   deletedAt: null,
+  revision: 1,
 }
 
 beforeEach(() => {
@@ -42,7 +43,7 @@ describe('DexieRepository', () => {
 
   it('soft-deletes items without removing their records', async () => {
     await repository.upsertItem(item)
-    await repository.softDeleteItem(item.id)
+    await repository.softDeleteItem(item.id, 1)
 
     const [deletedItem] = await repository.getItems()
     expect(deletedItem).toMatchObject({
@@ -53,11 +54,28 @@ describe('DexieRepository', () => {
 
   it('partially updates fields and keeps unrelated values', async () => {
     await repository.upsertItem(item)
-    await repository.updateItem(item.id, { checked: true })
+    await repository.updateItem(item.id, { checked: true }, 1)
 
     await expect(repository.getItems()).resolves.toMatchObject([
-      { ...item, checked: true, updatedAt: expect.any(Number) },
+      {
+        ...item,
+        checked: true,
+        updatedAt: expect.any(Number),
+        revision: 2,
+      },
     ])
+  })
+
+  it('rejects an edit with a stale base revision', async () => {
+    await repository.upsertItem(item)
+
+    await expect(
+      repository.updateItem(item.id, { checked: true }, 0),
+    ).rejects.toMatchObject({
+      name: 'ItemRevisionConflictError',
+      expectedRevision: 0,
+      serverRevision: 1,
+    })
   })
 
   it('merges active duplicate quantities and soft-deletes the removed record', async () => {

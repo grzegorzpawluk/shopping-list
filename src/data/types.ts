@@ -11,6 +11,7 @@ export interface Item {
   createdAt: number
   updatedAt: number
   deletedAt: number | null
+  revision?: number
 }
 
 export interface Category {

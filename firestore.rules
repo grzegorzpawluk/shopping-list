@@ -47,8 +47,24 @@ service cloud.firestore {
 
       // Produkty
       match /products/{productId} {
-        allow read, create, update, delete:
-          if isHouseholdMember(householdId);
+        allow read: if isHouseholdMember(householdId);
+        allow create:
+          if isHouseholdMember(householdId)
+          && request.resource.data.revision == 1;
+        allow update:
+          if isHouseholdMember(householdId)
+          && (
+            (
+              !('revision' in resource.data)
+              && request.resource.data.revision == 1
+            )
+            || (
+              resource.data.revision is int
+              && request.resource.data.revision
+                == resource.data.revision + 1
+            )
+          );
+        allow delete: if false;
       }
 
       // Kategorie

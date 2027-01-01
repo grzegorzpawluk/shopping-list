@@ -75,24 +75,23 @@ async function seedDatabase() {
     }
 
     await setDoc(doc(db, `households/${OTHER_HOUSEHOLD_ID}`), {
-  name: 'Other household',
-  ownerUid: OTHER_USER.uid,
-  createdAt: new Date(),
-})
+      name: 'Other household',
+      ownerUid: OTHER_USER.uid,
+      createdAt: new Date(),
+    })
 
-await setDoc(doc(db, `users/${OTHER_USER.uid}`), {
-  householdId: OTHER_HOUSEHOLD_ID,
-})
+    await setDoc(doc(db, `users/${OTHER_USER.uid}`), {
+      householdId: OTHER_HOUSEHOLD_ID,
+    })
 
-await setDoc(
-  doc(db, `households/${OTHER_HOUSEHOLD_ID}/members/${OTHER_USER.uid}`),
-  {
-    role: 'owner',
-    email: OTHER_USER.email,
-    joinedAt: new Date(),
-  },
-)
-
+    await setDoc(
+      doc(db, `households/${OTHER_HOUSEHOLD_ID}/members/${OTHER_USER.uid}`),
+      {
+        role: 'owner',
+        email: OTHER_USER.email,
+        joinedAt: new Date(),
+      },
+    )
   })
 }
 
@@ -131,210 +130,186 @@ afterAll(async () => {
 describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
   'Firestore Security Rules',
   () => {
-  describe('Dostęp do gospodarstwa', () => {
-    it('pozwala właścicielowi odczytać gospodarstwo', async () => {
-      const db = authenticatedDb(USER)
+    describe('Dostęp do gospodarstwa', () => {
+      it('pozwala właścicielowi odczytać gospodarstwo', async () => {
+        const db = authenticatedDb(USER)
 
-      await assertSucceeds(
-        getDoc(doc(db, `households/${HOUSEHOLD_ID}`)),
-      )
+        await assertSucceeds(getDoc(doc(db, `households/${HOUSEHOLD_ID}`)))
+      })
+
+      it('pozwala żonie odczytać gospodarstwo', async () => {
+        const db = authenticatedDb(WIFE)
+
+        await assertSucceeds(getDoc(doc(db, `households/${HOUSEHOLD_ID}`)))
+      })
+
+      it('blokuje dostęp obcej osobie', async () => {
+        const db = authenticatedDb(STRANGER)
+
+        await assertFails(getDoc(doc(db, `households/${HOUSEHOLD_ID}`)))
+      })
+
+      it('blokuje dostęp niezalogowanemu użytkownikowi', async () => {
+        const db = testEnv.unauthenticatedContext().firestore()
+
+        await assertFails(getDoc(doc(db, `households/${HOUSEHOLD_ID}`)))
+      })
     })
 
-    it('pozwala żonie odczytać gospodarstwo', async () => {
-      const db = authenticatedDb(WIFE)
+    describe('Dokumenty użytkowników', () => {
+      it('pozwala odczytać własny dokument użytkownika', async () => {
+        const db = authenticatedDb(USER)
 
-      await assertSucceeds(
-        getDoc(doc(db, `households/${HOUSEHOLD_ID}`)),
-      )
+        await assertSucceeds(getDoc(doc(db, `users/${USER.uid}`)))
+      })
+
+      it('blokuje odczyt dokumentu innego użytkownika', async () => {
+        const db = authenticatedDb(USER)
+
+        await assertFails(getDoc(doc(db, `users/${WIFE.uid}`)))
+      })
     })
 
-    it('blokuje dostęp obcej osobie', async () => {
-      const db = authenticatedDb(STRANGER)
+    describe('Produkty i kategorie', () => {
+      it('pozwala członkowi utworzyć produkt', async () => {
+        const db = authenticatedDb(USER)
 
-      await assertFails(
-        getDoc(doc(db, `households/${HOUSEHOLD_ID}`)),
-      )
-    })
-
-    it('blokuje dostęp niezalogowanemu użytkownikowi', async () => {
-      const db = testEnv.unauthenticatedContext().firestore()
-
-      await assertFails(
-        getDoc(doc(db, `households/${HOUSEHOLD_ID}`)),
-      )
-    })
-  })
-
-  describe('Dokumenty użytkowników', () => {
-    it('pozwala odczytać własny dokument użytkownika', async () => {
-      const db = authenticatedDb(USER)
-
-      await assertSucceeds(
-        getDoc(doc(db, `users/${USER.uid}`)),
-      )
-    })
-
-    it('blokuje odczyt dokumentu innego użytkownika', async () => {
-      const db = authenticatedDb(USER)
-
-      await assertFails(
-        getDoc(doc(db, `users/${WIFE.uid}`)),
-      )
-    })
-  })
-
-  describe('Produkty i kategorie', () => {
-    it('pozwala członkowi utworzyć produkt', async () => {
-      const db = authenticatedDb(USER)
-
-      await assertSucceeds(
-        setDoc(
-          doc(db, `households/${HOUSEHOLD_ID}/products/test-product`),
-          {
+        await assertSucceeds(
+          setDoc(doc(db, `households/${HOUSEHOLD_ID}/products/test-product`), {
             name: 'Chleb',
             quantity: 1,
-          },
-        ),
-      )
+            revision: 1,
+          }),
+        )
+      })
+
+      it('pozwala członkowi utworzyć kategorię', async () => {
+        const db = authenticatedDb(WIFE)
+
+        await assertSucceeds(
+          setDoc(
+            doc(db, `households/${HOUSEHOLD_ID}/categories/test-category`),
+            {
+              name: 'Pieczywo',
+            },
+          ),
+        )
+      })
     })
 
-    it('pozwala członkowi utworzyć kategorię', async () => {
-      const db = authenticatedDb(WIFE)
+    describe('Członkostwo i konfiguracja', () => {
+      it('blokuje modyfikację dokumentu członkostwa', async () => {
+        const db = authenticatedDb(USER)
 
-      await assertSucceeds(
-        setDoc(
-          doc(db, `households/${HOUSEHOLD_ID}/categories/test-category`),
-          {
-            name: 'Pieczywo',
-          },
-        ),
-      )
-    })
-  })
-
-  describe('Członkostwo i konfiguracja', () => {
-    it('blokuje modyfikację dokumentu członkostwa', async () => {
-      const db = authenticatedDb(USER)
-
-      await assertFails(
-        setDoc(
-          doc(db, `households/${HOUSEHOLD_ID}/members/${USER.uid}`),
-          {
+        await assertFails(
+          setDoc(doc(db, `households/${HOUSEHOLD_ID}/members/${USER.uid}`), {
             role: 'member',
-          },
-        ),
-      )
+          }),
+        )
+      })
+
+      it('blokuje bezpośredni odczyt config/access', async () => {
+        const db = authenticatedDb(USER)
+
+        await assertFails(getDoc(doc(db, 'config/access')))
+      })
     })
 
-    it('blokuje bezpośredni odczyt config/access', async () => {
-      const db = authenticatedDb(USER)
+    describe('Weryfikacja użytkownika', () => {
+      it('blokuje dostęp użytkownikowi z niezweryfikowanym e-mailem', async () => {
+        const db = authenticatedDb(USER, false)
 
-      await assertFails(
-        getDoc(doc(db, 'config/access')),
-      )
+        await assertFails(getDoc(doc(db, `households/${HOUSEHOLD_ID}`)))
+      })
+
+      it('blokuje dostęp użytkownikowi spoza allowlisty', async () => {
+        const db = authenticatedDb(STRANGER)
+
+        await assertFails(getDoc(doc(db, `households/${HOUSEHOLD_ID}`)))
+      })
     })
-  })
 
-  describe('Weryfikacja użytkownika', () => {
-  it('blokuje dostęp użytkownikowi z niezweryfikowanym e-mailem', async () => {
-    const db = authenticatedDb(USER, false)
+    describe('Izolacja gospodarstw', () => {
+      it('blokuje członkowi innego gospodarstwa dostęp do naszego gospodarstwa', async () => {
+        const db = authenticatedDb(OTHER_USER)
 
-    await assertFails(
-      getDoc(doc(db, `households/${HOUSEHOLD_ID}`)),
-    )
-  })
+        await assertFails(getDoc(doc(db, `households/${HOUSEHOLD_ID}`)))
+      })
 
-  it('blokuje dostęp użytkownikowi spoza allowlisty', async () => {
-    const db = authenticatedDb(STRANGER)
+      it('blokuje członkowi innego gospodarstwa odczyt naszych produktów', async () => {
+        const db = authenticatedDb(OTHER_USER)
 
-    await assertFails(
-      getDoc(doc(db, `households/${HOUSEHOLD_ID}`)),
-    )
-  })
-})
+        await assertFails(
+          getDoc(doc(db, `households/${HOUSEHOLD_ID}/products/test-product`)),
+        )
+      })
+    })
 
-describe('Izolacja gospodarstw', () => {
-  it('blokuje członkowi innego gospodarstwa dostęp do naszego gospodarstwa', async () => {
-    const db = authenticatedDb(OTHER_USER)
+    describe('Ochrona produktów i kategorii', () => {
+      it('blokuje obcej osobie odczyt produktów', async () => {
+        const db = authenticatedDb(STRANGER)
 
-    await assertFails(
-      getDoc(doc(db, `households/${HOUSEHOLD_ID}`)),
-    )
-  })
+        await assertFails(
+          getDoc(doc(db, `households/${HOUSEHOLD_ID}/products/test-product`)),
+        )
+      })
 
-  it('blokuje członkowi innego gospodarstwa odczyt naszych produktów', async () => {
-    const db = authenticatedDb(OTHER_USER)
+      it('blokuje obcej osobie tworzenie produktów', async () => {
+        const db = authenticatedDb(STRANGER)
 
-    await assertFails(
-      getDoc(doc(db, `households/${HOUSEHOLD_ID}/products/test-product`)),
-    )
-  })
-})
+        await assertFails(
+          setDoc(
+            doc(db, `households/${HOUSEHOLD_ID}/products/unauthorized-product`),
+            {
+              name: 'Nieautoryzowany produkt',
+              quantity: 1,
+            },
+          ),
+        )
+      })
 
-describe('Ochrona produktów i kategorii', () => {
-  it('blokuje obcej osobie odczyt produktów', async () => {
-    const db = authenticatedDb(STRANGER)
+      it('blokuje obcej osobie tworzenie kategorii', async () => {
+        const db = authenticatedDb(STRANGER)
 
-    await assertFails(
-      getDoc(doc(db, `households/${HOUSEHOLD_ID}/products/test-product`)),
-    )
-  })
+        await assertFails(
+          setDoc(
+            doc(
+              db,
+              `households/${HOUSEHOLD_ID}/categories/unauthorized-category`,
+            ),
+            {
+              name: 'Nieautoryzowana kategoria',
+            },
+          ),
+        )
+      })
+    })
 
-  it('blokuje obcej osobie tworzenie produktów', async () => {
-    const db = authenticatedDb(STRANGER)
+    describe('Ochrona członkostwa', () => {
+      it('blokuje użytkownikowi samodzielne dopisanie się do gospodarstwa', async () => {
+        const db = authenticatedDb(STRANGER)
 
-    await assertFails(
-      setDoc(
-        doc(db, `households/${HOUSEHOLD_ID}/products/unauthorized-product`),
-        {
-          name: 'Nieautoryzowany produkt',
-          quantity: 1,
-        },
-      ),
-    )
-  })
+        await assertFails(
+          setDoc(
+            doc(db, `households/${HOUSEHOLD_ID}/members/${STRANGER.uid}`),
+            {
+              role: 'member',
+              email: STRANGER.email,
+              joinedAt: new Date(),
+            },
+          ),
+        )
+      })
 
-  it('blokuje obcej osobie tworzenie kategorii', async () => {
-    const db = authenticatedDb(STRANGER)
+      it('blokuje użytkownikowi samodzielne przypisanie gospodarstwa w swoim dokumencie', async () => {
+        const db = authenticatedDb(STRANGER)
 
-    await assertFails(
-      setDoc(
-        doc(db, `households/${HOUSEHOLD_ID}/categories/unauthorized-category`),
-        {
-          name: 'Nieautoryzowana kategoria',
-        },
-      ),
-    )
-  })
-})
-
-describe('Ochrona członkostwa', () => {
-  it('blokuje użytkownikowi samodzielne dopisanie się do gospodarstwa', async () => {
-    const db = authenticatedDb(STRANGER)
-
-    await assertFails(
-      setDoc(
-        doc(db, `households/${HOUSEHOLD_ID}/members/${STRANGER.uid}`),
-        {
-          role: 'member',
-          email: STRANGER.email,
-          joinedAt: new Date(),
-        },
-      ),
-    )
-  })
-
-  it('blokuje użytkownikowi samodzielne przypisanie gospodarstwa w swoim dokumencie', async () => {
-    const db = authenticatedDb(STRANGER)
-
-    await assertFails(
-      setDoc(
-        doc(db, `users/${STRANGER.uid}`),
-        {
-          householdId: HOUSEHOLD_ID,
-        },
-      ),
-    )
-  })
-})
-})
+        await assertFails(
+          setDoc(doc(db, `users/${STRANGER.uid}`), {
+            householdId: HOUSEHOLD_ID,
+          }),
+        )
+      })
+    })
+  },
+)

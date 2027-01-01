@@ -10,15 +10,16 @@ export function useActions(repository: ListRepository = listRepository) {
       updateItem: (
         id: Parameters<ListRepository['updateItem']>[0],
         changes: Parameters<ListRepository['updateItem']>[1],
-      ) => repository.updateItem(id, changes),
-      updateItems: (
-        updates: Parameters<ListRepository['updateItems']>[0],
-      ) => repository.updateItems(updates),
+        expectedRevision: Parameters<ListRepository['updateItem']>[2],
+      ) => repository.updateItem(id, changes, expectedRevision),
+      updateItems: (updates: Parameters<ListRepository['updateItems']>[0]) =>
+        repository.updateItems(updates),
       mergeItems: (
         keepId: Parameters<ListRepository['mergeItems']>[0],
         removeId: Parameters<ListRepository['mergeItems']>[1],
       ) => repository.mergeItems(keepId, removeId),
-      softDeleteItem: (id: string) => repository.softDeleteItem(id),
+      softDeleteItem: (id: string, expectedRevision: number) =>
+        repository.softDeleteItem(id, expectedRevision),
       upsertCategory: (
         category: Parameters<ListRepository['upsertCategory']>[0],
       ) => repository.upsertCategory(category),

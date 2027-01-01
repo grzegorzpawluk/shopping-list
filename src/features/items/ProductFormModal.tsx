@@ -162,7 +162,13 @@ export function ProductFormModal({
       clearTimeout(mergeUndoTimer.current)
     }
 
-    setMergeUndo({ item, name: item.name })
+    setMergeUndo({
+      item: {
+        ...item,
+        revision: (item.revision ?? 0) + 1,
+      },
+      name: item.name,
+    })
     mergeUndoTimer.current = setTimeout(() => {
       setMergeUndo(null)
       mergeUndoTimer.current = null
@@ -181,7 +187,11 @@ export function ProductFormModal({
       if (mode === 'edit' && initialProduct) {
         const changes = changedItemFields(initialProduct, item)
         if (Object.keys(changes).length > 0) {
-          await actions.updateItem(initialProduct.id, changes)
+          await actions.updateItem(
+            initialProduct.id,
+            changes,
+            initialProduct.revision ?? 0,
+          )
         }
       } else {
         await actions.upsertItem(item)
@@ -303,10 +313,14 @@ export function ProductFormModal({
     setError(null)
     try {
       if (mode === 'create') {
-        await actions.updateItem(existingBeforeMerge.id, {
-          qty: result.qty,
-          checked: false,
-        })
+        await actions.updateItem(
+          existingBeforeMerge.id,
+          {
+            qty: result.qty,
+            checked: false,
+          },
+          existingBeforeMerge.revision ?? 0,
+        )
         setPendingDuplicate(null)
         scheduleMergeUndo(existingBeforeMerge)
         resetCreateName()
@@ -318,12 +332,13 @@ export function ProductFormModal({
             pendingDuplicate.incoming,
           )
           if (Object.keys(changes).length > 0) {
-            await actions.updateItem(editedBeforeMerge.id, changes)
+            await actions.updateItem(
+              editedBeforeMerge.id,
+              changes,
+              editedBeforeMerge.revision ?? 0,
+            )
           }
-          await actions.mergeItems(
-            existingBeforeMerge.id,
-            editedBeforeMerge.id,
-          )
+          await actions.mergeItems(existingBeforeMerge.id, editedBeforeMerge.id)
         }
         if (editedBeforeMerge && onMergeUndo) {
           onMergeUndo(
@@ -367,10 +382,14 @@ export function ProductFormModal({
     setIsSaving(true)
     setError(null)
     try {
-      await actions.updateItem(mergeUndo.item.id, {
-        qty: mergeUndo.item.qty,
-        checked: mergeUndo.item.checked,
-      })
+      await actions.updateItem(
+        mergeUndo.item.id,
+        {
+          qty: mergeUndo.item.qty,
+          checked: mergeUndo.item.checked,
+        },
+        mergeUndo.item.revision ?? 0,
+      )
       setMergeUndo(null)
     } catch (undoError: unknown) {
       setError(
@@ -421,11 +440,7 @@ export function ProductFormModal({
           >
             {strings.itemName}
             <input
-              aria-describedby={
-                nameError
-                  ? nameErrorId
-                  : undefined
-              }
+              aria-describedby={nameError ? nameErrorId : undefined}
               aria-invalid={nameError ? 'true' : undefined}
               aria-required="true"
               className={`mt-1 min-h-11 w-full rounded-lg border bg-white px-3 text-base text-slate-950 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:bg-slate-800 dark:text-white ${
@@ -468,9 +483,7 @@ export function ProductFormModal({
             >
               {strings.quantity}
               <input
-                aria-describedby={
-                  quantityError ? quantityErrorId : undefined
-                }
+                aria-describedby={quantityError ? quantityErrorId : undefined}
                 aria-invalid={quantityError ? 'true' : undefined}
                 className={`mt-1 min-h-11 w-full rounded-lg border bg-white px-3 text-base text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:bg-slate-800 dark:text-white ${
                   quantityError

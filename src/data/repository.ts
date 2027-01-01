@@ -18,13 +18,34 @@ export type RepositorySyncStatus =
 export type ItemChanges = Partial<
   Pick<
     Item,
-    'name' | 'qty' | 'unit' | 'categoryId' | 'checked' | 'recurring' | 'deletedAt'
+    | 'name'
+    | 'qty'
+    | 'unit'
+    | 'categoryId'
+    | 'checked'
+    | 'recurring'
+    | 'deletedAt'
   >
 >
 
 export interface ItemUpdate {
   id: string
   changes: ItemChanges
+  expectedRevision: number
+}
+
+export class ItemRevisionConflictError extends Error {
+  readonly id: string
+  readonly expectedRevision: number
+  readonly serverRevision: number
+
+  constructor(id: string, expectedRevision: number, serverRevision: number) {
+    super('Item revision conflict.')
+    this.name = 'ItemRevisionConflictError'
+    this.id = id
+    this.expectedRevision = expectedRevision
+    this.serverRevision = serverRevision
+  }
 }
 
 export interface ListRepository {
@@ -43,10 +64,14 @@ export interface ListRepository {
     onError: RepositoryErrorHandler,
   ): () => void
   upsertItem(item: Item): Promise<void>
-  updateItem(id: string, changes: ItemChanges): Promise<void>
+  updateItem(
+    id: string,
+    changes: ItemChanges,
+    expectedRevision: number,
+  ): Promise<void>
   updateItems(updates: ItemUpdate[]): Promise<void>
   mergeItems(keepId: string, removeId: string): Promise<void>
-  softDeleteItem(id: string): Promise<void>
+  softDeleteItem(id: string, expectedRevision: number): Promise<void>
   upsertCategory(category: Category): Promise<void>
   softDeleteCategory(id: string): Promise<void>
   bulkApply(changes: { items?: Item[]; categories?: Category[] }): Promise<void>

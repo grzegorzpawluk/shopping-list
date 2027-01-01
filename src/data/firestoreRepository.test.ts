@@ -7,6 +7,7 @@ const firestoreMocks = vi.hoisted(() => ({
   updateDoc: vi.fn(async () => undefined),
   transactionGet: vi.fn(),
   transactionUpdate: vi.fn(),
+  transactionSet: vi.fn(),
   getDocs: vi.fn(),
   onSnapshot: vi.fn(),
   snapshotMetadata: { fromCache: true, hasPendingWrites: false },
@@ -15,6 +16,7 @@ const firestoreMocks = vi.hoisted(() => ({
   batchUpdate: vi.fn(),
   batchCommit: vi.fn(async (): Promise<void> => undefined),
   waitForPendingWrites: vi.fn(async (): Promise<void> => undefined),
+  runTransaction: vi.fn(),
 }))
 
 vi.mock('firebase/firestore', () => ({
@@ -48,19 +50,7 @@ vi.mock('firebase/firestore', () => ({
   },
   setDoc: firestoreMocks.setDoc,
   updateDoc: firestoreMocks.updateDoc,
-  runTransaction: vi.fn(
-    async (
-      _firestore: unknown,
-      update: (transaction: {
-        get: typeof firestoreMocks.transactionGet
-        update: typeof firestoreMocks.transactionUpdate
-      }) => Promise<void>,
-    ) =>
-      update({
-        get: firestoreMocks.transactionGet,
-        update: firestoreMocks.transactionUpdate,
-      }),
-  ),
+  runTransaction: firestoreMocks.runTransaction,
   writeBatch: vi.fn(() => ({
     set: firestoreMocks.batchSet,
     update: firestoreMocks.batchUpdate,
@@ -80,6 +70,7 @@ const item: Item = {
   createdAt: 100,
   updatedAt: 200,
   deletedAt: null,
+  revision: 0,
 }
 
 describe('FirestoreRepository', () => {
@@ -91,6 +82,34 @@ describe('FirestoreRepository', () => {
     }
     firestoreMocks.transactionGet.mockReset()
     firestoreMocks.transactionUpdate.mockReset()
+    firestoreMocks.transactionSet.mockReset()
+    firestoreMocks.runTransaction.mockReset()
+    firestoreMocks.runTransaction.mockImplementation(
+      async (
+        _firestore: unknown,
+        update: (transaction: {
+          get: typeof firestoreMocks.transactionGet
+          update: typeof firestoreMocks.transactionUpdate
+          set: typeof firestoreMocks.transactionSet
+        }) => Promise<void>,
+      ) =>
+        update({
+          get: firestoreMocks.transactionGet,
+          update: firestoreMocks.transactionUpdate,
+          set: firestoreMocks.transactionSet,
+        }),
+    )
+    firestoreMocks.transactionGet.mockImplementation(
+      async (reference: { path: string }) => ({
+        id: reference.path.split('/').at(-1),
+        exists: () => true,
+        data: () => ({
+          ...item,
+          createdAt: { toMillis: () => item.createdAt },
+          updatedAt: { toMillis: () => item.updatedAt },
+        }),
+      }),
+    )
     firestoreMocks.getDocs.mockResolvedValue({
       empty: false,
       docs: [],
@@ -100,36 +119,65 @@ describe('FirestoreRepository', () => {
   it('updates only supplied fields and adds a server timestamp', async () => {
     const repository = new FirestoreRepository({} as never, 'household-1')
 
-    await repository.updateItem(item.id, { checked: true })
+    await repository.updateItem(item.id, { checked: true }, 0)
 
-    expect(firestoreMocks.batchUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+    expect(firestoreMocks.transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: 'households/household-1/products/item-1',
+      }),
       {
         checked: true,
         updatedAt: { __serverTimestamp: true },
+        revision: 1,
       },
     )
+  })
+
+  it('rejects a stale revision before transaction update', async () => {
+    firestoreMocks.transactionGet.mockResolvedValue({
+      id: item.id,
+      exists: () => true,
+      data: () => ({
+        ...item,
+        revision: 3,
+        createdAt: { toMillis: () => item.createdAt },
+        updatedAt: { toMillis: () => item.updatedAt },
+      }),
+    })
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await expect(
+      repository.updateItem(item.id, { checked: true }, 2),
+    ).rejects.toMatchObject({
+      name: 'ItemRevisionConflictError',
+      expectedRevision: 2,
+      serverRevision: 3,
+    })
+    expect(firestoreMocks.transactionUpdate).not.toHaveBeenCalled()
   })
 
   it('applies batched partial item updates without replacing other fields', async () => {
     const repository = new FirestoreRepository({} as never, 'household-1')
 
     await repository.updateItems([
-      { id: 'item-1', changes: { checked: true } },
-      { id: 'item-2', changes: { qty: 3 } },
+      { id: 'item-1', changes: { checked: true }, expectedRevision: 0 },
+      { id: 'item-2', changes: { qty: 3 }, expectedRevision: 0 },
     ])
 
-    expect(firestoreMocks.batchUpdate).toHaveBeenNthCalledWith(
+    expect(firestoreMocks.transactionUpdate).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
-      { checked: true, updatedAt: { __serverTimestamp: true } },
+      expect.objectContaining({
+        path: 'households/household-1/products/item-1',
+      }),
+      { checked: true, updatedAt: { __serverTimestamp: true }, revision: 1 },
     )
-    expect(firestoreMocks.batchUpdate).toHaveBeenNthCalledWith(
+    expect(firestoreMocks.transactionUpdate).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ path: 'households/household-1/products/item-2' }),
-      { qty: 3, updatedAt: { __serverTimestamp: true } },
+      expect.objectContaining({
+        path: 'households/household-1/products/item-2',
+      }),
+      { qty: 3, updatedAt: { __serverTimestamp: true }, revision: 1 },
     )
-    expect(firestoreMocks.batchCommit).toHaveBeenCalledOnce()
   })
 
   it('splits partial updates into safe Firestore batches', async () => {
@@ -139,11 +187,11 @@ describe('FirestoreRepository', () => {
       Array.from({ length: 451 }, (_, index) => ({
         id: `item-${index}`,
         changes: { checked: true },
+        expectedRevision: 0,
       })),
     )
 
-    expect(firestoreMocks.batchUpdate).toHaveBeenCalledTimes(451)
-    expect(firestoreMocks.batchCommit).toHaveBeenCalledTimes(2)
+    expect(firestoreMocks.transactionUpdate).toHaveBeenCalledTimes(451)
   })
 
   it('atomically merges active duplicates without replacing unrelated fields', async () => {
@@ -176,19 +224,25 @@ describe('FirestoreRepository', () => {
 
     expect(firestoreMocks.transactionUpdate).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+      expect.objectContaining({
+        path: 'households/household-1/products/item-1',
+      }),
       {
         qty: 1.5,
         checked: false,
         updatedAt: { __serverTimestamp: true },
+        revision: 1,
       },
     )
     expect(firestoreMocks.transactionUpdate).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ path: 'households/household-1/products/item-2' }),
+      expect.objectContaining({
+        path: 'households/household-1/products/item-2',
+      }),
       expect.objectContaining({
         deletedAt: { __serverTimestamp: true },
         updatedAt: { __serverTimestamp: true },
+        revision: 1,
       }),
     )
   })
@@ -217,18 +271,23 @@ describe('FirestoreRepository', () => {
     const repository = new FirestoreRepository({} as never, 'household-1')
 
     await repository.upsertItem({ ...item, checked: true })
-    expect(firestoreMocks.setDoc).toHaveBeenCalledWith(
-      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+    expect(firestoreMocks.transactionSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: 'households/household-1/products/item-1',
+      }),
       expect.objectContaining({ checked: true }),
       { merge: true },
     )
 
-    await repository.softDeleteItem(item.id)
-    expect(firestoreMocks.updateDoc).toHaveBeenCalledWith(
-      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+    await repository.softDeleteItem(item.id, 0)
+    expect(firestoreMocks.transactionUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: 'households/household-1/products/item-1',
+      }),
       expect.objectContaining({
         deletedAt: expect.any(Object),
         updatedAt: expect.any(Object),
+        revision: 1,
       }),
     )
   })
@@ -325,10 +384,10 @@ describe('FirestoreRepository', () => {
       hasPendingWrites: false,
     }
     let resolveWrite!: () => void
-    firestoreMocks.setDoc.mockImplementationOnce(
+    firestoreMocks.runTransaction.mockImplementationOnce(
       () =>
-        new Promise<undefined>((resolve) => {
-          resolveWrite = () => resolve(undefined)
+        new Promise<void>((resolve) => {
+          resolveWrite = () => resolve()
         }),
     )
     const repository = new FirestoreRepository({} as never, 'household-1')
@@ -340,7 +399,9 @@ describe('FirestoreRepository', () => {
 
     const write = repository.upsertItem(item)
     expect(statuses[statuses.length - 1]).toBe('pending')
-    await vi.waitFor(() => expect(firestoreMocks.setDoc).toHaveBeenCalledOnce())
+    await vi.waitFor(() =>
+      expect(firestoreMocks.runTransaction).toHaveBeenCalledOnce(),
+    )
     resolveWrite()
     await write
 
@@ -406,9 +467,12 @@ describe('FirestoreRepository', () => {
     )
     const repository = new FirestoreRepository({} as never, 'household-1')
     const bulkOperation = repository.bulkApply({
-      items: Array.from({ length: 451 }, (_, index) => ({
-        ...item,
-        id: `item-${index}`,
+      categories: Array.from({ length: 451 }, (_, index) => ({
+        id: `category-${index}`,
+        name: `Category ${index}`,
+        order: index,
+        updatedAt: 1,
+        deletedAt: null,
       })),
     })
     await vi.waitFor(() =>

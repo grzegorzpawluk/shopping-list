@@ -18,6 +18,7 @@ const item: Item = {
   createdAt: 1,
   updatedAt: 1,
   deletedAt: null,
+  revision: 1,
 }
 
 describe('repository hooks', () => {
@@ -62,7 +63,7 @@ describe('repository hooks', () => {
     await waitFor(() => expect(result.current.items.data).toEqual([item]))
 
     await act(async () => {
-      await result.current.actions.softDeleteItem(item.id)
+      await result.current.actions.softDeleteItem(item.id, item.revision ?? 1)
     })
     await waitFor(() => expect(result.current.items.data).toEqual([]))
     expect(result.current.items.hasError).toBe(false)

@@ -54,7 +54,13 @@ export function NewMonthDialog({
           changes.deletedAt = updatedItem.deletedAt
         }
         return Object.keys(changes).length > 0
-          ? [{ id: updatedItem.id, changes }]
+          ? [
+              {
+                id: updatedItem.id,
+                changes,
+                expectedRevision: updatedItem.revision ?? 0,
+              },
+            ]
           : []
       })
       await actions.updateItems(updates)
