@@ -111,6 +111,12 @@ export class FirestoreRepository implements ListRepository {
   private readonly householdId: string
   private readonly accountId: string
   private readonly outbox: PendingItemOutbox
+  private readonly database: ShoppingListDatabase
+  private readonly itemSubscribers = new Set<
+    (items: Item[]) => void
+  >()
+  private readonly localItemOverrides = new Map<string, Item>()
+  private serverItems: Item[] | undefined
   private outboxPending = false
   private outboxRetry?: Promise<void>
 
@@ -123,6 +129,7 @@ export class FirestoreRepository implements ListRepository {
     this.firestore = firestore
     this.householdId = householdId
     this.accountId = accountId
+    this.database = database
     this.outbox = new PendingItemOutbox(database)
   }
 
@@ -166,13 +173,33 @@ export class FirestoreRepository implements ListRepository {
     callback: (items: Item[]) => void,
     onError: RepositoryErrorHandler,
   ): () => void {
-    return this.subscribeCollection(
+    this.itemSubscribers.add(callback)
+    if (this.serverItems !== undefined) {
+      callback(this.getObservableItems())
+    }
+    this.collectionSyncMetadata.items = undefined
+    this.emitSyncStatus()
+    void this.initialize().catch(onError)
+    const unsubscribe = onSnapshot(
       this.itemsCollection(),
-      'items',
-      (documentId, data) => itemFromFirestore(documentId, data),
-      callback,
-      onError,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        this.updateCollectionSyncMetadata('items', snapshot.metadata)
+        this.serverItems = snapshot.docs.map((snapshotDoc) =>
+          itemFromFirestore(snapshotDoc.id, snapshotDoc.data()),
+        )
+        this.emitObservableItems()
+      },
+      (error) => {
+        this.collectionSyncMetadata.items = undefined
+        this.emitSyncStatus()
+        onError(error)
+      },
     )
+    return () => {
+      this.itemSubscribers.delete(callback)
+      unsubscribe()
+    }
   }
 
   subscribeCategories(
@@ -190,31 +217,31 @@ export class FirestoreRepository implements ListRepository {
 
   upsertItem(item: Item): Promise<void> {
     return this.trackPendingOperation(async () => {
-      await this.initialize()
-      await runTransaction(this.firestore, async (transaction) => {
-        const itemRef = doc(this.itemsCollection(), item.id)
-        const snapshot = await transaction.get(itemRef)
-        const existingRevision =
-          snapshot.exists() && typeof snapshot.data().revision === 'number'
-            ? snapshot.data().revision
-            : 0
-        transaction.set(
-          itemRef,
-          {
-            name: item.name,
-            qty: item.qty,
-            unit: item.unit,
-            categoryId: item.categoryId,
-            checked: item.checked,
-            recurring: item.recurring,
-            createdAt: Timestamp.fromMillis(item.createdAt),
-            updatedAt: serverTimestamp(),
-            deletedAt: item.deletedAt === null ? null : serverTimestamp(),
-            revision: snapshot.exists() ? existingRevision + 1 : 1,
-          },
-          { merge: true },
-        )
+      await this.database.transaction(
+        'rw',
+        this.database.items,
+        this.database.pendingItemOperations,
+        async () => {
+          const localItem = {
+            ...item,
+            revision: typeof item.revision === 'number' ? item.revision : 1,
+          }
+          await this.database.items.put(localItem)
+          await this.outbox.enqueueCreate(
+            this.accountId,
+            this.householdId,
+            localItem,
+          )
+        },
+      )
+      this.localItemOverrides.set(item.id, {
+        ...item,
+        revision: typeof item.revision === 'number' ? item.revision : 1,
       })
+      this.outboxPending = true
+      this.emitObservableItems()
+      this.emitSyncStatus()
+      void this.retryPendingItems()
     })
   }
 
@@ -229,33 +256,53 @@ export class FirestoreRepository implements ListRepository {
 
   updateItems(updates: ItemUpdate[]): Promise<void> {
     return this.trackPendingOperation(async () => {
-      await this.initialize()
-      let conflict: ItemRevisionConflictError | null = null
-      for (const update of updates) {
-        const operation = await this.outbox.enqueueUpdate(
-          this.accountId,
-          this.householdId,
-          update.id,
-          update.changes,
-          update.expectedRevision,
-          update.baseItem,
-        )
-        try {
-          await this.executePendingItemOperation(operation)
-        } catch (error: unknown) {
-          if (error instanceof ItemRevisionConflictError) {
-            conflict = error
-          } else {
-            await this.outbox.markAttempt(
-              operation.operationId,
-              this.getErrorCode(error),
+      await this.database.transaction(
+        'rw',
+        this.database.items,
+        this.database.pendingItemOperations,
+        async () => {
+          for (const update of updates) {
+            const existing =
+              (await this.database.items.get(update.id)) ?? update.baseItem
+            const fallbackBase: Item =
+              existing ??
+              ({
+                id: update.id,
+                name: '',
+                qty: 0,
+                unit: 'szt',
+                categoryId: '',
+                checked: false,
+                recurring: false,
+                createdAt: 0,
+                updatedAt: 0,
+                deletedAt: null,
+                revision: update.expectedRevision,
+              } satisfies Item)
+            const localBase = existing ?? fallbackBase
+            const intendedItem = {
+              ...localBase,
+              ...update.changes,
+              updatedAt: Date.now(),
+              revision: localBase.revision ?? update.expectedRevision,
+            }
+            await this.database.items.put(intendedItem)
+            await this.outbox.enqueueUpdate(
+              this.accountId,
+              this.householdId,
+              update.id,
+              update.changes,
+              update.expectedRevision,
+              update.baseItem ?? existing,
             )
+            this.localItemOverrides.set(update.id, intendedItem)
           }
-        }
-      }
-      if (conflict) {
-        throw conflict
-      }
+        },
+      )
+      this.outboxPending = true
+      this.emitObservableItems()
+      this.emitSyncStatus()
+      void this.retryPendingItems()
     })
   }
 
@@ -321,7 +368,6 @@ export class FirestoreRepository implements ListRepository {
     baseItem?: Item,
   ): Promise<void> {
     return this.trackPendingOperation(async () => {
-      await this.initialize()
       const fallbackItem: Item = baseItem ?? {
         id,
         name: '',
@@ -335,12 +381,43 @@ export class FirestoreRepository implements ListRepository {
         deletedAt: null,
         revision: expectedRevision,
       }
-      const operation = await this.outbox.enqueueSoftDelete(
-        this.accountId,
-        this.householdId,
-        fallbackItem,
+      let pendingOperation: import('./types').PendingItemOperation | null =
+        null
+      await this.database.transaction(
+        'rw',
+        this.database.items,
+        this.database.pendingItemOperations,
+        async () => {
+          const existing =
+            (await this.database.items.get(id)) ?? fallbackItem
+          const baseItem = {
+            ...existing,
+            revision: expectedRevision,
+          }
+          const deletedAt = Date.now()
+          const intendedItem = {
+            ...baseItem,
+            deletedAt,
+            updatedAt: deletedAt,
+            revision: expectedRevision,
+          }
+          await this.database.items.put(intendedItem)
+          pendingOperation = await this.outbox.enqueueSoftDelete(
+            this.accountId,
+            this.householdId,
+            baseItem,
+          )
+          this.localItemOverrides.set(id, intendedItem)
+        },
       )
-      await this.executePendingItemOperation(operation)
+      if (pendingOperation === null) {
+        this.emitObservableItems()
+        return
+      }
+      this.outboxPending = true
+      this.emitObservableItems()
+      this.emitSyncStatus()
+      void this.retryPendingItems()
     })
   }
 
@@ -452,6 +529,26 @@ export class FirestoreRepository implements ListRepository {
     )
   }
 
+  private getObservableItems(): Item[] {
+    const items = this.serverItems ?? []
+    const byId = new Map(items.map((item) => [item.id, item]))
+    for (const [itemId, localItem] of this.localItemOverrides) {
+      if (localItem.deletedAt === null) {
+        byId.set(itemId, localItem)
+      } else {
+        byId.delete(itemId)
+      }
+    }
+    return [...byId.values()].filter((item) => item.deletedAt === null)
+  }
+
+  private emitObservableItems(): void {
+    const items = this.getObservableItems()
+    for (const subscriber of this.itemSubscribers) {
+      subscriber(items)
+    }
+  }
+
   private getErrorCode(error: unknown): string | null {
     if (
       typeof error === 'object' &&
@@ -471,6 +568,32 @@ export class FirestoreRepository implements ListRepository {
       await runTransaction(this.firestore, async (transaction) => {
         const itemRef = doc(this.itemsCollection(), operation.itemId)
         const snapshot = await transaction.get(itemRef)
+        if (operation.kind === 'createItem') {
+          if (!snapshot.exists()) {
+            transaction.set(
+              itemRef,
+              {
+                name: operation.intendedItem.name,
+                qty: operation.intendedItem.qty,
+                unit: operation.intendedItem.unit,
+                categoryId: operation.intendedItem.categoryId,
+                checked: operation.intendedItem.checked,
+                recurring: operation.intendedItem.recurring,
+                createdAt: Timestamp.fromMillis(
+                  operation.intendedItem.createdAt,
+                ),
+                updatedAt: serverTimestamp(),
+                deletedAt:
+                  operation.intendedItem.deletedAt === null
+                    ? null
+                    : serverTimestamp(),
+                revision: 1,
+              },
+              { merge: true },
+            )
+          }
+          return
+        }
         if (!snapshot.exists()) {
           throw new Error(
             `Cannot update item "${operation.itemId}": item was not found.`,
@@ -500,7 +623,9 @@ export class FirestoreRepository implements ListRepository {
           })
         }
       })
+      this.localItemOverrides.delete(operation.itemId)
       await this.outbox.markSucceeded(operation.operationId)
+      this.emitObservableItems()
       const remaining = await this.outbox.getPending(
         this.accountId,
         this.householdId,
@@ -529,10 +654,10 @@ export class FirestoreRepository implements ListRepository {
   }
 
   private async retryPendingItems(): Promise<void> {
-    if (this.outboxRetry) {
-      return this.outboxRetry
+    while (this.outboxRetry) {
+      await this.outboxRetry
     }
-    this.outboxRetry = (async () => {
+    const retry = (async () => {
       const operations = await this.outbox.getPending(
         this.accountId,
         this.householdId,
@@ -556,10 +681,13 @@ export class FirestoreRepository implements ListRepository {
       this.outboxPending = remaining.length > 0
       this.emitSyncStatus()
     })()
+    this.outboxRetry = retry
     try {
-      await this.outboxRetry
+      await retry
     } finally {
-      this.outboxRetry = undefined
+      if (this.outboxRetry === retry) {
+        this.outboxRetry = undefined
+      }
     }
   }
 

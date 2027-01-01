@@ -191,7 +191,7 @@ Operacje produktów, kategorii, resetu, importu, migracji i scalania obsługują
 - Produkty nie są automatycznie pobierane z Dexie ani automatycznie wysyłane do Firestore przy pierwszym logowaniu.
 - Produkty i lokalne kategorie użytkownika trafiają do gospodarstwa dopiero przez świadomie uruchomioną migrację FR-17.
 - Jeśli użytkownik nie chce migrować danych, korzysta z istniejącej listy gospodarstwa; lokalne dane Dexie pozostają lokalne.
-- Kolejne dodawanie/edycja produktów i kategorii po aktywacji `FirestoreRepository` zapisuje bezpośrednio do Firestore.
+- Kolejne tworzenie, edycja i soft delete produktów po aktywacji `FirestoreRepository` są najpierw utrwalane lokalnie i synchronizowane w tle. Kategorie zachowują istniejącą strategię repozytorium.
 
 ### FR-16a — Offline i oczekujące operacje edycji
 
@@ -200,6 +200,8 @@ Operacje produktów, kategorii, resetu, importu, migracji i scalania obsługują
 - Każda trwała operacja ma stabilny identyfikator, konto, gospodarstwo, kolejność i zamierzone zmiany. Operacje tworzenia i edycji mogą przetrwać reload oraz restart przeglądarki.
 - Oczekujące edycje produktu są zachowywane trwało i mogą przetrwać przeładowanie aplikacji.
 - Każda oczekująca edycja rejestruje bazową rewizję produktu oraz zamierzone zmiany.
+- Kilka lokalnych edycji tego samego produktu z tą samą bazową rewizją jest składana w jeden pending state z końcową zamierzoną wartością.
+- Ciągi Create→Edit, Create→Delete, Edit→Delete i Delete→Recreate zachowują odpowiednią tożsamość i kolejność; Create→Delete nie wysyła niepotrzebnego tworzenia.
 - Przy ponownym połączeniu operacja jest ponawiana bez powtórnego zastosowania i bez atomowego obejścia kontroli rewizji.
 - Konflikt po rewalidacji serwera zachowuje zarówno nową wersję serwerową, jak i lokalną wersję użytkownika; żadna nie jest cicho tracona.
 - Oczekujące operacje są izolowane przez konto i gospodarstwo i nie mogą ujawnić danych po zmianie sesji.

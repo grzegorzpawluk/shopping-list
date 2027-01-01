@@ -26,7 +26,7 @@ Plik: `docs/plan.md` · Odpowiada na pytanie **JAK** budujemy (zgodnie z `docs/s
 | D18 | Operacje zbiorcze dzielone na porcje | Firestore WriteBatch ma limit 500 zapisów; migracja musi być wznawialna. |
 | D19 | Domyślne kategorie inicjalizowane idempotentnie | Dwa urządzenia nie powinny utworzyć kopii kategorii systemowych. |
 | D20 | Duplikaty: dwa etapy — deterministyczna normalizacja, następnie lokalna podobieństwo | Zwiększa tolerancję dla emoji i dodatkowych informacji bez blokowania użytkownika ani usuwania nazwy. |
-| D21 | Offline: trwała kolejka/outbox zależna od dopracowania T-45 | Częściowo istnieje outbox dla aktualizacji i soft delete, ale tworzenie nie jest jeszcze w kolejce. Kolejka SDK i osobny outbox muszą być zbadane; stale edycje nie mogą pominąć atomowego testu rewizji. |
+| D21 | Offline: trwała kolejka/outbox z lokalnym UI | Tworzenie, edycja i soft delete są zapisane najpierw w Dexie i outboxie, a synchronizacja Firestore działa w tle. Wielokrotne edycje tego samego produktu są składane w jeden pending state; replay ponownie sprawdza bazową rewizję atomowo i nie przyjmuje stalej wersji. |
 | D22 | Walidacja formularza produktu: błędy pola w miejscu | Zachowuje mobile-first i dostępność bez duplikowania implementacji formularza. |
 
 ## 2. Struktura projektu

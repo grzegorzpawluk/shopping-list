@@ -141,12 +141,14 @@ Weryfikacja członkostwa używa `getDocFromServer`, więc dane z cache nie aktyw
 
 Aplikacja nie włącza trwałego cache IndexedDB: używa `getFirestore()` i nie wywołuje `clearIndexedDbPersistence()` ani `terminate()`. Każdy hook zarządza własnym cleanupem; nie wolno zamykać współdzielonego singletonu Firestore przy zmianie użytkownika. Jeśli trwały cache zostanie kiedyś dodany, wymagane będzie ponowne zaprojektowanie izolacji między kontami i kartami.
 
-### Wynik audytu offline — stan częściowy
+### Wynik audytu offline — stan bieżący
 
-- Aktualizacje i soft delete produktów są rejestrowane w trwałym `PendingItemOutbox` Dexie/IndexedDB i ponawiane po serwerowym potwierdzeniu snapshotów. Operacja stale jest atomowo rewalidowana przez rewizję.
-- Tworzenie produktu w `FirestoreRepository.upsertItem()` nadal używa bezpośredniej `runTransaction` i nie jest wpisane do outboxa. Nie można więc traktować go jako gwarantowanej trwałej operacji offline ani zakładać, że modal nie czeka na serwer.
-- Kolejność wielu edycji tego samego produktu musi być składana lub ponawiana z aktualną bazą w sposób chroniony przed stale conflict. Wiele operacji zidentyczną bazową rewizją nie może być traktowane jako bezpieczne, jeśli serwer przyjmie tylko część ciągu.
-- Status synchronizacji korzysta z metadata snapshotów i oczekujących zapisów, ale nie ma osobnego stanu offline opartego na zdarzeniach przeglądarki. `navigator.onLine` nie jest dowodem dostępności Firebase i obecnie nie obsługuje stanu precedence offline.
+- Tworzenie, edycja i soft delete produktu są utrwalane najpierw w Dexie i istniejącym `PendingItemOutbox`; UI otrzymuje lokalną wartość natychmiast, a modal zamyka się po sukcesie lokalnej transakcji.
+- Synchronizacja Firestore działa w tle i przetwarza operacje sekwencyjnie. Stabilny ID produktu i identyfikator operacji są zachowane po retry i reload.
+- Wielokrotne edycje tego samego produktu z tą samą bazową rewizją są składane w jeden oczekujący state zamiast tworzenia identycznych stale rewizji.
+- Create→Edit zachowuje create operation z zamierzoną końcową wartością. Create→Delete usuwa pending create; Edit→Delete zastępuje starsze edycje jedną soft-delete operation. Delete→Recreate używa nowego stabilnego ID.
+- Konflikt zachowuje oczekiwany lokalny state i wersję serwerową; nie jest automatycznie ponawiany ani merge'owany.
+- Status synchronizacji korzysta z metadata snapshotów i oczekujących zapisów. Stan offline przeglądarki, jeśli będzie pełniej zaimplementowany, musi zachować zasadę precedence nad synchronized/synchronizing.
 
 ## 8. Zasady synchronizacji i konfliktów — stan docelowy
 

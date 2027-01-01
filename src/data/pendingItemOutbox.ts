@@ -19,6 +19,31 @@ export class PendingItemOutbox {
     this.database = database
   }
 
+  async enqueueCreate(
+    accountId: string,
+    householdId: string,
+    item: Item,
+  ): Promise<PendingItemOperation> {
+    const operation: PendingItemOperation = {
+      operationId: crypto.randomUUID(),
+      accountId,
+      householdId,
+      kind: 'createItem',
+      itemId: item.id,
+      changes: {},
+      expectedRevision: 0,
+      baseItem: item,
+      intendedItem: item,
+      status: 'pending',
+      sequence: await this.nextSequence(accountId, householdId),
+      createdAt: Date.now(),
+      lastAttemptAt: null,
+      lastErrorCode: null,
+    }
+    await this.database.pendingItemOperations.put(operation)
+    return operation
+  }
+
   async enqueueUpdate(
     accountId: string,
     householdId: string,
@@ -39,6 +64,35 @@ export class PendingItemOutbox {
       updatedAt: 0,
       deletedAt: null,
       revision: 0,
+    }
+    const pending = await this.database.pendingItemOperations
+      .where('[accountId+householdId+status]')
+      .equals([accountId, householdId, 'pending'])
+      .sortBy('sequence')
+    const existingForItem = pending.find(
+      (operation) =>
+        operation.itemId === itemId &&
+        (operation.kind === 'createItem' ||
+          (operation.kind === 'updateItem' &&
+            operation.expectedRevision === expectedRevision)),
+    )
+    if (existingForItem) {
+      const intendedItem = applyChanges(
+        existingForItem.intendedItem,
+        changes,
+      )
+      const coalesced: PendingItemOperation = {
+        ...existingForItem,
+        intendedItem,
+        changes:
+          existingForItem.kind === 'createItem'
+            ? existingForItem.changes
+            : { ...existingForItem.changes, ...changes },
+        lastAttemptAt: null,
+        lastErrorCode: null,
+      }
+      await this.database.pendingItemOperations.put(coalesced)
+      return coalesced
     }
     const operation: PendingItemOperation = {
       operationId: crypto.randomUUID(),
@@ -64,7 +118,49 @@ export class PendingItemOutbox {
     accountId: string,
     householdId: string,
     baseItem: Item,
-  ): Promise<PendingItemOperation> {
+  ): Promise<PendingItemOperation | null> {
+    const pending = await this.database.pendingItemOperations
+      .where('[accountId+householdId+status]')
+      .equals([accountId, householdId, 'pending'])
+      .sortBy('sequence')
+    const operationsForItem = pending.filter(
+      (operation) => operation.itemId === baseItem.id,
+    )
+    const pendingCreate = operationsForItem.find(
+      (operation) => operation.kind === 'createItem',
+    )
+    if (pendingCreate) {
+      await this.database.pendingItemOperations.delete(
+        pendingCreate.operationId,
+      )
+      return null
+    }
+    if (operationsForItem.length > 0) {
+      const ordered = [...operationsForItem].sort(
+        (first, second) => first.sequence - second.sequence,
+      )
+      const first = ordered[0]
+      const intendedItem = {
+        ...first.intendedItem,
+        deletedAt: Date.now(),
+      }
+      const coalesced: PendingItemOperation = {
+        ...first,
+        kind: 'softDeleteItem',
+        changes: { deletedAt: intendedItem.deletedAt },
+        intendedItem,
+        status: 'pending',
+        lastAttemptAt: null,
+        lastErrorCode: null,
+      }
+      await this.database.pendingItemOperations.put(coalesced)
+      for (const operation of ordered.slice(1)) {
+        await this.database.pendingItemOperations.delete(
+          operation.operationId,
+        )
+      }
+      return coalesced
+    }
     const operation: PendingItemOperation = {
       operationId: crypto.randomUUID(),
       accountId,

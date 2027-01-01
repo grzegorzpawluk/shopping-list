@@ -14,7 +14,10 @@ export interface Item {
   revision?: number
 }
 
-export type PendingItemOperationKind = 'updateItem' | 'softDeleteItem'
+export type PendingItemOperationKind =
+  | 'createItem'
+  | 'updateItem'
+  | 'softDeleteItem'
 
 export type PendingItemOperationStatus = 'pending' | 'conflict'
 

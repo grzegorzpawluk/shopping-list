@@ -193,7 +193,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Nie ujawniać surowych błędów Firebase; użyć spójnego mobile UI.
   - FR-23.
 
-- [ ] **T-46a** 🔍 Dokończenie trwałych operacji offline i natychmiastowego UI:
+- [x] **T-46a** 🔍 Dokończenie trwałych operacji offline i natychmiastowego UI:
   - Zależy od T-45 i T-46.
   - **Potwierdzona luka:** `FirestoreRepository.upsertItem()` wykonuje `runTransaction` bezpośrednio i nie zapisuje tworzenia w `PendingItemOutbox`; transakcja może czekać na serwer lub zawiesić modal podczas utraty połączenia. `updateItem` i `softDeleteItem` używają outboxa, ale tworzenie jest poza obecnym mechanizmem trwałej kolejki.
   - **Potwierdzone ryzyko:** aktualizacje offline mogą być enqueue'owane wielokrotnie z identyczną bazową rewizją. Przy kolejności ponawiania należy składać lokalne zmiany tego samego produktu albo wykrywać konflikt w sposób jednoznaczny, nie zgadywać kolejnego expected revision ani nie nadpisywać serwera. Pierwsza operacja nie może sprawić, że późniejsza lokalna edycja tego samego urządzenia zostanie błędnie potraktowana jako obcy konflikt, ale również nie może przyjąć stalej rewizji po wersji innego użytkownika.
