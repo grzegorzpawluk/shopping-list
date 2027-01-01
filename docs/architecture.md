@@ -141,6 +141,13 @@ Weryfikacja członkostwa używa `getDocFromServer`, więc dane z cache nie aktyw
 
 Aplikacja nie włącza trwałego cache IndexedDB: używa `getFirestore()` i nie wywołuje `clearIndexedDbPersistence()` ani `terminate()`. Każdy hook zarządza własnym cleanupem; nie wolno zamykać współdzielonego singletonu Firestore przy zmianie użytkownika. Jeśli trwały cache zostanie kiedyś dodany, wymagane będzie ponowne zaprojektowanie izolacji między kontami i kartami.
 
+### Wynik audytu offline — stan częściowy
+
+- Aktualizacje i soft delete produktów są rejestrowane w trwałym `PendingItemOutbox` Dexie/IndexedDB i ponawiane po serwerowym potwierdzeniu snapshotów. Operacja stale jest atomowo rewalidowana przez rewizję.
+- Tworzenie produktu w `FirestoreRepository.upsertItem()` nadal używa bezpośredniej `runTransaction` i nie jest wpisane do outboxa. Nie można więc traktować go jako gwarantowanej trwałej operacji offline ani zakładać, że modal nie czeka na serwer.
+- Kolejność wielu edycji tego samego produktu musi być składana lub ponawiana z aktualną bazą w sposób chroniony przed stale conflict. Wiele operacji zidentyczną bazową rewizją nie może być traktowane jako bezpieczne, jeśli serwer przyjmie tylko część ciągu.
+- Status synchronizacji korzysta z metadata snapshotów i oczekujących zapisów, ale nie ma osobnego stanu offline opartego na zdarzeniach przeglądarki. `navigator.onLine` nie jest dowodem dostępności Firebase i obecnie nie obsługuje stanu precedence offline.
+
 ## 8. Zasady synchronizacji i konfliktów — stan docelowy
 
 ### Częściowe aktualizacje i LWW

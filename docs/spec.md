@@ -140,6 +140,8 @@ Aplikację można zainstalować jako PWA z ikonami 192×192, 512×512 i maskable
 - Brak internetu, błąd zapisu lub oczekujące operacje nie mogą powodować cichej utraty ani ukrycia danych. Jeśli bezpieczeństwa przełączenia nie można potwierdzić, aplikacja blokuje przełączenie lub pokazuje ostrzeżenie z bezpieczną możliwością anulowania.
 - Firestore używa mechanizmów offline SDK i realtime snapshots; Dexie zachowuje lokalną pracę offline.
 - Nagłówek pokazuje zwięzły status aktywnego repozytorium. Tryb Dexie wyświetla „Tryb lokalny”; współdzielony tryb pokazuje „Zsynchronizowano” wyłącznie po otrzymaniu serwerowych snapshotów produktów i kategorii bez oczekujących zapisów. Oczekujące zapisy mają osobny status, a brak potwierdzenia serwera pozostaje stanem synchronizacji, nie sukcesem.
+- Gdy przeglądarka zgłasza utratę sieci przez zdarzenie `offline`, stan offline ma pierwszeństwo nad synchronized i synchronizing. Zmiana sieci do `online` jest natychmiast uwzględniana w nagłówku, ale nie jest jednoznacznym potwierdzeniem dostępności Firebase.
+- `navigator.onLine` i `fromCache` są tylko sygnałami pomocniczymi; nie mogą samodzielnie deklarować utraty ani przywrócenia połączenia Firebase. Brak potwierdzonych snapshotów może dawać synchronizing/pending/error zgodnie z architekturą, bez niepotwierdzanej czerwonej etykiety offline.
 - Szczegóły statusu pokazują tryb, status, oczekujące zmiany i ostatni moment, w którym klient zaobserwował potwierdzone snapshoty. Ten czas jest lokalnym czasem obserwacji, a nie serwerowym znacznikiem czasu.
 - Firestore Web SDK nie udostępnia publicznego, wiarygodnego stanu połączenia. `fromCache` ani `navigator.onLine` same w sobie nie dowodzą utraty łączności; bez potwierdzonego sygnału nie pokazuj „Brak połączenia” i pozostaw stan synchronizacji niepotwierdzony.
 - Dane gospodarstwa nie mogą zostać pokazane użytkownikowi lub gospodarstwu, do którego nie należą. Cache Firestore nie jest granicą bezpieczeństwa — dostęp serwerowy nadal kontrolują Rules.
@@ -194,6 +196,8 @@ Operacje produktów, kategorii, resetu, importu, migracji i scalania obsługują
 ### FR-16a — Offline i oczekujące operacje edycji
 
 - Użytkownik może kontynuować edycję listy bez połączenia.
+- Tworzenie, edycja i soft delete produktu są najpierw utrwalane lokalnie i natychmiast odzwierciedlane w UI. Modal nie czeka na dostępność Firestore i zamyka się po sukcesie lokalnej transakcji.
+- Każda trwała operacja ma stabilny identyfikator, konto, gospodarstwo, kolejność i zamierzone zmiany. Operacje tworzenia i edycji mogą przetrwać reload oraz restart przeglądarki.
 - Oczekujące edycje produktu są zachowywane trwało i mogą przetrwać przeładowanie aplikacji.
 - Każda oczekująca edycja rejestruje bazową rewizję produktu oraz zamierzone zmiany.
 - Przy ponownym połączeniu operacja jest ponawiana bez powtórnego zastosowania i bez atomowego obejścia kontroli rewizji.

@@ -138,6 +138,9 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
   - Rozróżniać początkową synchronizację i oczekujące zmiany; szczegóły pokazują tryb, ostatnie potwierdzenie, pending changes i wyjaśnienie.
   - Agregować metadane istniejących listenerów; nie dodawać listenerów/pollingu i nie uznawać `navigator.onLine` ani `fromCache` za dowód braku połączenia.
   - Testy: lokalny tryb, oba snapshoty, cache, pending writes w obu kolekcjach, powrót do potwierdzenia, zmiana auth/repozytorium i cleanup. Ręcznie sprawdzić dwa urządzenia oraz pracę offline i po ponownym połączeniu. Do czasu dostępności wiarygodnego sygnału Firestore stan offline pozostaje niepotwierdzonym stanem synchronizacji; nie pokazywać czerwonego „Brak połączenia” na podstawie domysłów.
+  - **Wynik audytu offline:** częściowa implementacja agreguje snapshot metadata i oczekujące zapisy, ale nie rozpoznaje stanu `offline`, nie obsługuje `online`/`offline` ani nie utrzymuje osobnego stanu internet/network hint. `navigator.onLine` występuje tylko przy logowaniu. Brak implementacji może powodować etykiety „Zsynchronizowano”, „Synchronizowanie…” lub „Oczekujące zmiany” mimo utraty sieci.
+  - Dodać jawny stan pochodzący z przeglądarkowych zdarzeń `online`/`offline`, przy zachowaniu zasady: stan offline ma pierwszeństwo nad synchronized/synchronizing. `navigator.onLine` pozostaje tylko hintem, nie dowodem, że Firebase działa. Uzupełnić rozpoznanie online z internetem, ale niedostępnym Firebase: stan synchronizacji/pending/error zgodnie z istniejącą metadanychą architekturą, bez dodatkowego listenera/pollingu.
+  - Lista modułów: `src/features/sync/useSyncStatus.ts`, `SyncStatusIndicator.tsx`, `src/lib/strings.ts` oraz testy `useSyncStatus.test.tsx`.
 
 ## Faza 6 — Konflikty, duplikaty i walidacja
 
@@ -179,6 +182,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Nie dopuścić, aby stale pending edit ominął atomową rewalidację rewizji ani dual-write.
   - Testy offline, reconnect, reload, retry, account switch i multiple pending edits.
   - FR-16, FR-16a, FR-19.
+  - **Wynik audytu zakresu:** outbox obecnie istnieje i obejmuje operacje aktualizacji oraz soft delete, ale nie obejmuje tworzenia produktów ani części innych operacji produktowych. Nie należy tego zadania traktować jako potwierdzenia pełnej trwałości wszystkich operacji offline.
 
 - [x] **T-47** UI rozwiązywania konfliktów produktu:
   - Zależy od T-45 i T-46.
@@ -188,6 +192,38 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Obsłużyć wiele konfliktów czytelnie na telefonie i nie blokować niezwiązanych operacji.
   - Nie ujawniać surowych błędów Firebase; użyć spójnego mobile UI.
   - FR-23.
+
+- [ ] **T-46a** 🔍 Dokończenie trwałych operacji offline i natychmiastowego UI:
+  - Zależy od T-45 i T-46.
+  - **Potwierdzona luka:** `FirestoreRepository.upsertItem()` wykonuje `runTransaction` bezpośrednio i nie zapisuje tworzenia w `PendingItemOutbox`; transakcja może czekać na serwer lub zawiesić modal podczas utraty połączenia. `updateItem` i `softDeleteItem` używają outboxa, ale tworzenie jest poza obecnym mechanizmem trwałej kolejki.
+  - **Potwierdzone ryzyko:** aktualizacje offline mogą być enqueue'owane wielokrotnie z identyczną bazową rewizją. Przy kolejności ponawiania należy składać lokalne zmiany tego samego produktu albo wykrywać konflikt w sposób jednoznaczny, nie zgadywać kolejnego expected revision ani nie nadpisywać serwera. Pierwsza operacja nie może sprawić, że późniejsza lokalna edycja tego samego urządzenia zostanie błędnie potraktowana jako obcy konflikt, ale również nie może przyjąć stalej rewizji po wersji innego użytkownika.
+  - Każda operacja offline ma stabilny UUID, typ, account/household, bazę i zamierzone zmiany, kolejność oraz status. Kolejka jest trwała w Dexie/IndexedDB i może przetrwać reload oraz restart aplikacji.
+  - Zapis tworzenia, edycji i soft delete nie może czekać na potwierdzenie Firestore: lokalna treść jest utrwalona i UI pokazuje ją natychmiast. Modal zamyka się dopiero po sukcesie lokalnej transakcji.
+  - Synchronizacja działa tylko w tle; dla tworzenia/retries generować deterministyczny identyfikator produktu i ponowienie nie może tworzyć duplikatu.
+  - Deweloperskie oczekiwane zmiany są wykonywane sekwencyjnie, a błędy nieusunięcia/retries pozostają dostępne. Konflikt rejestruje serwerową i lokalną wersję oraz nie usuwa jej bez jawnej decyzji.
+  - Zakres modułów: `src/data/pendingItemOutbox.ts`, `src/data/firestoreRepository.ts`, `src/data/db.ts`, `src/features/items/ProductFormModal.tsx`, `src/features/items/ItemList.tsx`, `src/features/useRepositoryQuery.ts` oraz odpowiednie testy.
+  - Kryteria akceptacji: kilka tworzeń/edycji/soft delete offline, ponowienie po reload i reconnect, brak utraty zmian i brak ponownego tworzenia, wiele edycji tego samego produktu i oddzielenie lokalnego ciągu edycji od konfliktu ze zdalną wersją.
+  - Testy: Dexie outbox create/update/delete, modal create/edit, reload, reconnect, partial failure, retry, account/household switch, stale remote conflict i no resurrection.
+  - FR-16, FR-16a, FR-18, FR-19.
+
+- [ ] **T-48** 🔍 Jednolita i czysta prezentacja sortowania zakupionych produktów:
+  - Zależy od T-46a tylko dla testów end-to-end offline; sama implementacja sortowania jest niezależna.
+  - **Wynik audytu:** obecna funkcja `src/lib/sort.ts` kopiuje tablicę przed sortowaniem i sortuje po `checked`, bez mutacji produktów. Nie znaleziono zapisu do repozytorium z `setSortMode`; zmiana trybu sortowania nie zmienia pól i nie wywołuje osobnej aktualizacji Firestore/Dexie.
+  - **Hipoteza/pozostała weryfikacja:** obserwowane resetowanie `isPurchased` offline może wynikać ze starego/niepoprawnego stanu repozytorium lub koordynacji wielu edycji, nie z samego sortowania. Przeprowadzić testy na żywych snapshotach offline i po reconnect.
+  - Zachować wszystkie pola modelu; używać tylko pola `checked`, bez duplikatu statusu.
+  - Kupione zawsze na dole całej listy lub swojej kategorii dla wszystkich trybów sortowania.
+  - Lista trybów sortowania i sortowanie nazwami/czasem nie mogą generować zapisów ani zmieniać `checked`, `qty`, `deletedAt` lub `revision`.
+  - Kryteria: identyczna kolejność dla danych Dexie i Firestore; sort nie mutuje wejścia ani obiektów; toggle purchased natychmiast przenosi produkt; zmiana trybu sortowania nie tworzy pending changes.
+  - Testy: `src/lib/sort.test.ts` oraz komponentowe testy `ItemList` offline/local i shared snapshot.
+  - FR-7, FR-16, FR-18.
+
+- [ ] **T-49** 🔍 Testy regresji scenariuszy offline i reconnect:
+  - Zależy od T-46a, T-42 i T-48.
+  - Dodać testy emulatorowe/komponentowe dla tworzenia kilku produktów offline, wielokrotnych edycji, soft delete, reload, reconnect i ponowienia wszystkich operacji.
+  - Testować konflikt z edycją drugiego użytkownika, zachowanie obu wersji i jawną decyzję UI.
+  - Testować sortowanie zakupionych, zmianę trybu bez zapisów i zgodność local/shared.
+  - Testować przejścia offline/online, pending offline, niedostępne Firebase mimo online i powrót do synchronized.
+  - Wspierać istniejące Vitest/RTL i Emulator Suite; nie dodawać nowych zależności bez uzasadnienia.
 
 ## Faza 5 — Utrzymanie
 
