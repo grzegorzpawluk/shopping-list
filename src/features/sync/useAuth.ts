@@ -5,6 +5,8 @@ import { strings } from '../../lib/strings'
 
 export interface AuthenticatedUser {
   email: string
+  uid: string
+  householdId: string
 }
 
 export type AuthState =
@@ -99,10 +101,63 @@ export function useAuth() {
               return
             }
 
-            setError(null)
-            setAuthState({
-              status: 'authenticated',
-              user: { email: user.email },
+            void Promise.all([
+              import('../../data/firebase'),
+              import('firebase/firestore'),
+            ]).then(async ([firebaseServices, firestore]) => {
+              if (!active || authChangeVersion.current !== changeVersion) {
+                return
+              }
+
+              try {
+                const db = await firebaseServices.getFirebaseFirestore()
+                const userSnapshot = await firestore.getDoc(
+                  firestore.doc(db, 'users', user.uid),
+                )
+                if (!userSnapshot.exists()) {
+                  throw new Error('Authenticated user has no household.')
+                }
+
+                const householdId = userSnapshot.data().householdId
+                if (typeof householdId !== 'string' || householdId.length === 0) {
+                  throw new Error('Authenticated user has no household.')
+                }
+
+                const memberSnapshot = await firestore.getDoc(
+                  firestore.doc(
+                    db,
+                    'households',
+                    householdId,
+                    'members',
+                    user.uid,
+                  ),
+                )
+                if (!memberSnapshot.exists()) {
+                  throw new Error('Authenticated user is not a household member.')
+                }
+
+                if (active && authChangeVersion.current === changeVersion) {
+                  setError(null)
+                  setAuthState({
+                    status: 'authenticated',
+                    user: {
+                      email: user.email!,
+                      uid: user.uid,
+                      householdId,
+                    },
+                  })
+                }
+              } catch {
+                if (active && authChangeVersion.current === changeVersion) {
+                  setAuthState({ status: 'local', user: null })
+                  setError(strings.authNotAllowed)
+                  void firebaseAuth.signOut(auth).catch(() => {
+                    if (active && authChangeVersion.current === changeVersion) {
+                      setError(strings.authAutomaticSignOutFailed)
+                    }
+                  })
+                }
+              }
             })
           })
         }

@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import type { Item } from '../../../data/types'
 import { listRepository } from '../../../data/repositoryInstance'
 import type { ListRepository } from '../../../data/repository'
@@ -9,10 +10,18 @@ export function useItems(repository: ListRepository = listRepository): {
   hasError: boolean
   isLoading: boolean
 } {
+  const subscribe = useCallback(
+    (callback: (items: Item[]) => void, onError: (error: unknown) => void) =>
+      repository.subscribeItems(
+        (items) =>
+          callback(items.filter((item) => item.deletedAt === null)),
+        onError,
+      ),
+    [repository],
+  )
+
   return useRepositoryQuery(
     repository,
-    async () =>
-      (await repository.getItems()).filter((item) => item.deletedAt === null),
-    [repository],
+    subscribe,
   )
 }

@@ -5,6 +5,7 @@ import { strings } from '../../lib/strings'
 type TestUser = {
   email: string | null
   emailVerified: boolean
+  uid: string
 }
 type AuthStateListener = (user: TestUser | null) => void
 
@@ -17,6 +18,16 @@ const authMocks = vi.hoisted(() => {
     initializeApp: vi.fn(() => ({ name: '[DEFAULT]' })),
     getAuth: vi.fn(() => authInstance),
     getFirestore: vi.fn(() => ({})),
+    doc: vi.fn((...segments: unknown[]) => ({
+      path: segments.slice(1).join('/'),
+    })),
+    getDoc: vi.fn(async (reference: { path: string }) => ({
+      exists: () => true,
+      data: () =>
+        reference.path.endsWith('/members/owner-uid')
+          ? {}
+          : { householdId: 'household-1' },
+    })),
     onAuthStateChanged: vi.fn(
       (_auth: unknown, nextListener: AuthStateListener) => {
         listener = nextListener
@@ -50,6 +61,8 @@ vi.mock('firebase/auth', () => ({
 
 vi.mock('firebase/firestore', () => ({
   getFirestore: authMocks.getFirestore,
+  doc: authMocks.doc,
+  getDoc: authMocks.getDoc,
 }))
 
 const firebaseEnvironmentNames = [
@@ -129,12 +142,15 @@ describe('useAuth', () => {
       authMocks.emitAuthState({
         email: 'owner@example.test',
         emailVerified: true,
+        uid: 'owner-uid',
       })
     })
 
     await waitFor(() => {
       expect(result.current.status).toBe('authenticated')
       expect(result.current.user?.email).toBe('owner@example.test')
+      expect(result.current.user?.uid).toBe('owner-uid')
+      expect(result.current.user?.householdId).toBe('household-1')
     })
   })
 
@@ -153,6 +169,7 @@ describe('useAuth', () => {
       authMocks.emitAuthState({
         email: 'owner@example.test',
         emailVerified: true,
+        uid: 'owner-uid',
       })
     })
 
@@ -175,6 +192,7 @@ describe('useAuth', () => {
       authMocks.emitAuthState({
         email: 'owner@example.test',
         emailVerified: false,
+        uid: 'owner-uid',
       })
     })
 
@@ -197,6 +215,7 @@ describe('useAuth', () => {
       authMocks.emitAuthState({
         email: 'other@example.test',
         emailVerified: true,
+        uid: 'other-uid',
       })
     })
 
@@ -243,6 +262,7 @@ describe('useAuth', () => {
       authMocks.emitAuthState({
         email: 'owner@example.test',
         emailVerified: true,
+        uid: 'owner-uid',
       })
     })
     await waitFor(() => expect(result.current.status).toBe('authenticated'))

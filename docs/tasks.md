@@ -73,7 +73,7 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
 
 ### Repozytorium Firestore
 
-- [ ] **T-34** 🔍 `FirestoreRepository` i wspólna warstwa subskrypcji:
+- [x] **T-34** 🔍 `FirestoreRepository` i wspólna warstwa subskrypcji:
   - Zaimplementować `FirestoreRepository` zgodny z aktualnym `ListRepository`, po wcześniejszym audycie istniejących typów i metod.
   - Ścieżki danych: `households/{householdId}/products/{productId}` i `households/{householdId}/categories/{categoryId}`.
   - Jeden produkt/kategoria = jeden dokument; ID dokumentu jest ID modelu. Produkty mają UUID klienta; kategorie domyślne mają deterministyczne ID.

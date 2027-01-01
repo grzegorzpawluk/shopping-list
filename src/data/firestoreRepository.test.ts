@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FirestoreRepository } from './firestoreRepository'
+import type { Item } from './types'
+
+const firestoreMocks = vi.hoisted(() => ({
+  setDoc: vi.fn(async () => undefined),
+  updateDoc: vi.fn(async () => undefined),
+  getDocs: vi.fn(),
+  onSnapshot: vi.fn(),
+  unsubscribe: vi.fn(),
+  batchSet: vi.fn(),
+  batchCommit: vi.fn(async () => undefined),
+}))
+
+vi.mock('firebase/firestore', () => ({
+  collection: vi.fn((...segments: unknown[]) => ({
+    path: segments.slice(1).join('/'),
+  })),
+  doc: vi.fn((collectionRef: { path: string }, id: string) => ({
+    path: `${collectionRef.path}/${id}`,
+  })),
+  getDocs: firestoreMocks.getDocs,
+  onSnapshot: vi.fn(
+    (
+      _collection: unknown,
+      next: (snapshot: { docs: Array<{ id: string; data: () => unknown }> }) => void,
+      onError: (error: unknown) => void,
+    ) => {
+      firestoreMocks.onSnapshot(next, onError)
+      next({ docs: [] })
+      return firestoreMocks.unsubscribe
+    },
+  ),
+  serverTimestamp: vi.fn(() => ({ __serverTimestamp: true })),
+  Timestamp: {
+    fromMillis: vi.fn((milliseconds: number) => ({
+      toMillis: () => milliseconds,
+    })),
+  },
+  setDoc: firestoreMocks.setDoc,
+  updateDoc: firestoreMocks.updateDoc,
+  writeBatch: vi.fn(() => ({
+    set: firestoreMocks.batchSet,
+    commit: firestoreMocks.batchCommit,
+  })),
+}))
+
+const item: Item = {
+  id: 'item-1',
+  name: 'Mleko',
+  qty: 2,
+  unit: 'l',
+  categoryId: 'default-nabial',
+  checked: false,
+  recurring: true,
+  createdAt: 100,
+  updatedAt: 200,
+  deletedAt: null,
+}
+
+describe('FirestoreRepository', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    firestoreMocks.getDocs.mockResolvedValue({
+      empty: false,
+      docs: [],
+    })
+  })
+
+  it('maps collection documents to the domain model', async () => {
+    firestoreMocks.getDocs.mockResolvedValue({
+      empty: false,
+      docs: [
+        {
+          id: item.id,
+          data: () => ({
+            ...item,
+            createdAt: { toMillis: () => 100 },
+            updatedAt: { toMillis: () => 200 },
+            deletedAt: null,
+          }),
+        },
+      ],
+    })
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await expect(repository.getItems()).resolves.toEqual([item])
+  })
+
+  it('writes changed items as a merge and soft-deletes separately', async () => {
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await repository.upsertItem({ ...item, checked: true })
+    expect(firestoreMocks.setDoc).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+      expect.objectContaining({ checked: true }),
+      { merge: true },
+    )
+
+    await repository.softDeleteItem(item.id)
+    expect(firestoreMocks.updateDoc).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+      expect.objectContaining({
+        deletedAt: expect.any(Object),
+        updatedAt: expect.any(Object),
+      }),
+    )
+  })
+
+  it('subscribes to snapshots and supports cleanup', async () => {
+    const repository = new FirestoreRepository({} as never, 'household-1')
+    const callback = vi.fn()
+    const onError = vi.fn()
+
+    const unsubscribe = repository.subscribeItems(callback, onError)
+    unsubscribe()
+
+    expect(callback).toHaveBeenCalledWith([])
+    expect(firestoreMocks.unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('seeds default categories only for an empty household', async () => {
+    firestoreMocks.getDocs.mockResolvedValue({
+      empty: true,
+      docs: [],
+    })
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await repository.initialize()
+
+    expect(firestoreMocks.batchSet).toHaveBeenCalledTimes(9)
+    expect(firestoreMocks.batchCommit).toHaveBeenCalledOnce()
+  })
+})

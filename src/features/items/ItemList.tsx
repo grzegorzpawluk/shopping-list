@@ -3,6 +3,7 @@ import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Toast } from '../../components/Toast'
 import type { Item } from '../../data/types'
+import { FirestoreRepository } from '../../data/firestoreRepository'
 import type { ListRepository } from '../../data/repository'
 import { groupItemsByCategory } from '../../lib/group'
 import { normalizeName } from '../../lib/normalize'
@@ -14,6 +15,7 @@ import { useCategories } from '../categories/hooks/useCategories'
 import { NewMonthDialog } from '../reset/NewMonthDialog'
 import { ImportExportDialog } from '../transfer/ImportExportDialog'
 import { useAuth } from '../sync/useAuth'
+import { useActiveRepository } from '../sync/useActiveRepository'
 import { ProductFormModal } from './ProductFormModal'
 import { useItems } from './hooks/useItems'
 
@@ -180,10 +182,11 @@ function ItemRow({
 }
 
 export function ItemList({ repository }: ItemListProps) {
-  const { data: items, hasError, isLoading } = useItems(repository)
-  const categoriesQuery = useCategories(repository)
-  const actions = useActions(repository)
   const auth = useAuth()
+  const activeRepository = useActiveRepository(auth, repository)
+  const { data: items, hasError, isLoading } = useItems(activeRepository)
+  const categoriesQuery = useCategories(activeRepository)
+  const actions = useActions(activeRepository)
   const [actionError, setActionError] = useState<string | null>(null)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false)
@@ -540,7 +543,9 @@ export function ItemList({ repository }: ItemListProps) {
                   <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {auth.status === 'loading'
                       ? strings.checkingAccount
-                      : strings.localListLabel}
+                      : activeRepository instanceof FirestoreRepository
+                        ? strings.sharedList
+                        : strings.localListLabel}
                   </span>
                 </div>
                 {auth.status === 'authenticated' ? (
@@ -857,7 +862,7 @@ export function ItemList({ repository }: ItemListProps) {
           onMergeUndo={(undoItems, message) => scheduleUndo(undoItems, message)}
           onClose={closeEditSheet}
           open
-          repository={repository}
+          repository={activeRepository}
         />
       )}
       {newMonthOpen && (
@@ -868,21 +873,21 @@ export function ItemList({ repository }: ItemListProps) {
           }
           onClose={() => setNewMonthOpen(false)}
           open={newMonthOpen}
-          repository={repository}
+          repository={activeRepository}
         />
       )}
       {transferOpen && (
         <ImportExportDialog
           onClose={() => setTransferOpen(false)}
           open={transferOpen}
-          repository={repository}
+          repository={activeRepository}
         />
       )}
       {categoryManagerOpen && (
         <CategoryManager
           onClose={() => setCategoryManagerOpen(false)}
           open={categoryManagerOpen}
-          repository={repository}
+          repository={activeRepository}
         />
       )}
       {loginDialogOpen && auth.status !== 'authenticated' && (

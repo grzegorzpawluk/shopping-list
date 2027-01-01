@@ -1,6 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
-import type { ListRepository } from '../data/repository'
+import type {
+  ListRepository,
+  RepositoryErrorHandler,
+} from '../data/repository'
 
 export interface RepositoryQuery<T> {
   data: T | undefined
@@ -9,16 +11,12 @@ export interface RepositoryQuery<T> {
   isLoading: boolean
 }
 
-interface QueryResult<T> {
-  data: T | undefined
-  error: unknown
-  hasError: boolean
-}
-
 export function useRepositoryQuery<T>(
   repository: ListRepository,
-  query: () => Promise<T>,
-  dependencies: unknown[],
+  subscribe: (
+    callback: (value: T) => void,
+    onError: RepositoryErrorHandler,
+  ) => () => void,
 ): RepositoryQuery<T> {
   const [initialization, setInitialization] = useState<
     | { repository: ListRepository; status: 'ready' }
@@ -55,17 +53,60 @@ export function useRepositoryQuery<T>(
   const initializationError = initializationFailed
     ? initialization.error
     : undefined
-  const result = useLiveQuery(async (): Promise<QueryResult<T>> => {
+  const [subscription, setSubscription] = useState<{
+    repository: ListRepository
+    data: T | undefined
+    error: unknown
+    hasError: boolean
+  }>()
+
+  useEffect(() => {
     if (!isInitialized) {
-      return { data: undefined, error: undefined, hasError: false }
+      return
     }
 
+    let active = true
+    let unsubscribe: (() => void) | undefined
+
     try {
-      return { data: await query(), error: undefined, hasError: false }
+      unsubscribe = subscribe(
+        (data) => {
+          if (active) {
+            setSubscription({ repository, data, error: undefined, hasError: false })
+          }
+        },
+        (error) => {
+          if (active) {
+            setSubscription({
+              repository,
+              data: undefined,
+              error,
+              hasError: true,
+            })
+          }
+        },
+      )
     } catch (error: unknown) {
-      return { data: undefined, error, hasError: true }
+      queueMicrotask(() => {
+        if (active) {
+          setSubscription({
+            repository,
+            data: undefined,
+            error,
+            hasError: true,
+          })
+        }
+      })
     }
-  }, [...dependencies, isInitialized])
+
+    return () => {
+      active = false
+      unsubscribe?.()
+    }
+  }, [repository, isInitialized, subscribe])
+
+  const result =
+    subscription?.repository === repository ? subscription : undefined
 
   return {
     data: result?.data,
@@ -73,6 +114,6 @@ export function useRepositoryQuery<T>(
     hasError: initializationFailed || result?.hasError === true,
     isLoading:
       (!isInitialized && !initializationFailed) ||
-      (isInitialized && result === undefined),
+      (isInitialized && result?.data === undefined && result?.hasError !== true),
   }
 }

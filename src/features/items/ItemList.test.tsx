@@ -98,7 +98,7 @@ describe('ItemList', () => {
     await screen.findByText(strings.emptyList)
 
     await user.click(screen.getByRole('button', { name: strings.moreActions }))
-    expect(screen.getByText(strings.sharedList)).toBeInTheDocument()
+    expect(screen.getByText(strings.localListLabel)).toBeInTheDocument()
     expect(screen.getByText(strings.localListLabel)).toBeInTheDocument()
     expect(
       screen.getByText(strings.sharedListLocalDescription),
@@ -125,7 +125,11 @@ describe('ItemList', () => {
     const user = userEvent.setup()
     authState = {
       status: 'authenticated',
-      user: { email: 'owner@example.test' },
+      user: {
+        email: 'owner@example.test',
+        uid: 'owner-uid',
+        householdId: 'household-1',
+      },
       error: null,
       isBusy: false,
       clearError: vi.fn(),
@@ -139,7 +143,7 @@ describe('ItemList', () => {
     await user.click(screen.getByRole('button', { name: strings.moreActions }))
     expect(screen.getByText('owner@example.test')).toBeInTheDocument()
     expect(screen.getByText(strings.localListLabel)).toBeInTheDocument()
-    expect(screen.queryByText('Współdzielona')).not.toBeInTheDocument()
+    expect(screen.getByText(strings.sharedList)).toBeInTheDocument()
     expect(
       screen.getByText(strings.authSignedInLocalNotice),
     ).toBeInTheDocument()

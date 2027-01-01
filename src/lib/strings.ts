@@ -68,7 +68,7 @@ export const strings = {
   signingIn: 'Logowanie…',
   signOutConfirmationTitle: 'Wylogować się?',
   signOutConfirmation:
-    'Po wylogowaniu aplikacja będzie korzystać z lokalnej listy zapisywanej w Dexie. Współdzielona lista nie jest jeszcze uruchomiona, więc obecne dane pozostaną lokalne.',
+    'Po wylogowaniu aplikacja będzie korzystać z lokalnej listy zapisywanej w Dexie. Dane wspólnej listy nie zostaną skopiowane do listy lokalnej.',
   signingOut: 'Wylogowywanie…',
   authOffline: 'Połącz się z internetem, aby zalogować się przez Google.',
   authNetworkError:
@@ -91,7 +91,7 @@ export const strings = {
   authFailed: 'Nie udało się zalogować. Spróbuj ponownie.',
   authSignOutFailed: 'Nie udało się wylogować. Spróbuj ponownie.',
   authSignedInLocalNotice:
-    'Zalogowano konto, ale współdzielona lista wymaga jeszcze repozytorium i gospodarstwa. Dane pozostają lokalne.',
+    'Zalogowano konto i aktywowano wspólne gospodarstwo.',
   collapseAllCategories: 'Zwiń wszystkie',
   expandAllCategories: 'Rozwiń wszystkie',
   decreaseQuantity: (name: string) => `Zmniejsz ilość produktu ${name}`,

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { ListRepository } from '../../data/repository'
 import { strings } from '../../lib/strings'
+import { useActiveRepository } from '../sync/useActiveRepository'
+import { useAuth } from '../sync/useAuth'
 import { ProductFormModal } from './ProductFormModal'
 
 interface CreateItemModalProps {
@@ -9,6 +11,8 @@ interface CreateItemModalProps {
 
 export function CreateItemModal({ repository }: CreateItemModalProps) {
   const [open, setOpen] = useState(false)
+  const auth = useAuth()
+  const activeRepository = useActiveRepository(auth, repository)
 
   return (
     <>
@@ -25,7 +29,7 @@ export function CreateItemModal({ repository }: CreateItemModalProps) {
         mode="create"
         onClose={() => setOpen(false)}
         open={open}
-        repository={repository}
+        repository={activeRepository}
       />
     </>
   )
