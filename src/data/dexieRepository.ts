@@ -4,6 +4,7 @@ import type {
   ItemUpdate,
   ListRepository,
   RepositoryErrorHandler,
+  RepositorySyncStatus,
 } from './repository'
 import type { ShoppingListDatabase } from './db'
 import { mergeQty } from '../lib/duplicates'
@@ -20,6 +21,18 @@ export class DexieRepository implements ListRepository {
 
   initialize(): Promise<void> {
     return this.ensureInitialized()
+  }
+
+  subscribeSyncStatus(
+    callback: (status: RepositorySyncStatus) => void,
+  ): () => void {
+    callback({
+      mode: 'local',
+      state: 'local',
+      hasPendingChanges: false,
+      lastConfirmedAt: null,
+    })
+    return () => undefined
   }
 
   async getItems(): Promise<Item[]> {

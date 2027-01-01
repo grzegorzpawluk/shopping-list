@@ -9,6 +9,7 @@ const firestoreMocks = vi.hoisted(() => ({
   transactionUpdate: vi.fn(),
   getDocs: vi.fn(),
   onSnapshot: vi.fn(),
+  snapshotMetadata: { fromCache: true, hasPendingWrites: false },
   unsubscribe: vi.fn(),
   batchSet: vi.fn(),
   batchUpdate: vi.fn(),
@@ -27,11 +28,15 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: vi.fn(
     (
       _collection: unknown,
-      next: (snapshot: { docs: Array<{ id: string; data: () => unknown }> }) => void,
+      _options: { includeMetadataChanges: boolean },
+      next: (snapshot: {
+        docs: Array<{ id: string; data: () => unknown }>
+        metadata: { fromCache: boolean; hasPendingWrites: boolean }
+      }) => void,
       onError: (error: unknown) => void,
     ) => {
       firestoreMocks.onSnapshot(next, onError)
-      next({ docs: [] })
+      next({ docs: [], metadata: firestoreMocks.snapshotMetadata })
       return firestoreMocks.unsubscribe
     },
   ),
@@ -80,6 +85,10 @@ const item: Item = {
 describe('FirestoreRepository', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    firestoreMocks.snapshotMetadata = {
+      fromCache: true,
+      hasPendingWrites: false,
+    }
     firestoreMocks.transactionGet.mockReset()
     firestoreMocks.transactionUpdate.mockReset()
     firestoreMocks.getDocs.mockResolvedValue({
@@ -234,6 +243,144 @@ describe('FirestoreRepository', () => {
 
     expect(callback).toHaveBeenCalledWith([])
     expect(firestoreMocks.unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('requires server-backed snapshots for both collections before reporting synchronization', () => {
+    const repository = new FirestoreRepository({} as never, 'household-1')
+    const statuses: Array<{
+      state: string
+      hasPendingChanges: boolean
+      lastConfirmedAt: number | null
+    }> = []
+    repository.subscribeSyncStatus((status) => statuses.push(status))
+    repository.subscribeItems(vi.fn(), vi.fn())
+    repository.subscribeCategories(vi.fn(), vi.fn())
+
+    expect(statuses[statuses.length - 1]).toMatchObject({
+      state: 'synchronizing',
+      hasPendingChanges: false,
+      lastConfirmedAt: null,
+    })
+
+    const emitMetadata = (
+      listenerIndex: number,
+      metadata: { fromCache: boolean; hasPendingWrites: boolean },
+    ) => {
+      const callback = firestoreMocks.onSnapshot.mock.calls[listenerIndex][0]
+      callback({ docs: [], metadata })
+    }
+
+    emitMetadata(0, { fromCache: false, hasPendingWrites: false })
+    expect(statuses[statuses.length - 1].state).toBe('synchronizing')
+
+    emitMetadata(1, { fromCache: false, hasPendingWrites: false })
+    expect(statuses[statuses.length - 1]).toMatchObject({
+      state: 'synchronized',
+      hasPendingChanges: false,
+    })
+    expect(statuses[statuses.length - 1].lastConfirmedAt).not.toBeNull()
+  })
+
+  it('reports pending writes from either collection and returns to synchronized after server confirmation', () => {
+    firestoreMocks.snapshotMetadata = {
+      fromCache: false,
+      hasPendingWrites: false,
+    }
+    const repository = new FirestoreRepository({} as never, 'household-1')
+    const statuses: Array<{ state: string; hasPendingChanges: boolean }> = []
+    repository.subscribeSyncStatus((status) => statuses.push(status))
+    repository.subscribeItems(vi.fn(), vi.fn())
+    repository.subscribeCategories(vi.fn(), vi.fn())
+
+    const emitMetadata = (
+      listenerIndex: number,
+      metadata: { fromCache: boolean; hasPendingWrites: boolean },
+    ) => {
+      const callback = firestoreMocks.onSnapshot.mock.calls[listenerIndex][0]
+      callback({ docs: [], metadata })
+    }
+
+    expect(statuses[statuses.length - 1].state).toBe('synchronized')
+    emitMetadata(0, { fromCache: false, hasPendingWrites: true })
+    expect(statuses[statuses.length - 1].state).toBe('pending')
+    emitMetadata(0, { fromCache: false, hasPendingWrites: false })
+    emitMetadata(1, { fromCache: false, hasPendingWrites: true })
+    expect(statuses[statuses.length - 1]).toEqual({
+      mode: 'shared',
+      state: 'pending',
+      hasPendingChanges: true,
+      lastConfirmedAt: expect.any(Number),
+    })
+    emitMetadata(1, { fromCache: true, hasPendingWrites: false })
+    expect(statuses[statuses.length - 1].state).toBe('synchronizing')
+    expect(statuses[statuses.length - 1].hasPendingChanges).toBe(false)
+
+    emitMetadata(1, { fromCache: false, hasPendingWrites: false })
+    expect(statuses[statuses.length - 1].state).toBe('synchronized')
+  })
+
+  it('surfaces a pending repository write immediately and clears it on confirmation', async () => {
+    firestoreMocks.snapshotMetadata = {
+      fromCache: false,
+      hasPendingWrites: false,
+    }
+    let resolveWrite!: () => void
+    firestoreMocks.setDoc.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          resolveWrite = () => resolve(undefined)
+        }),
+    )
+    const repository = new FirestoreRepository({} as never, 'household-1')
+    const statuses: string[] = []
+    repository.subscribeSyncStatus((status) => statuses.push(status.state))
+    repository.subscribeItems(vi.fn(), vi.fn())
+    repository.subscribeCategories(vi.fn(), vi.fn())
+    expect(statuses[statuses.length - 1]).toBe('synchronized')
+
+    const write = repository.upsertItem(item)
+    expect(statuses[statuses.length - 1]).toBe('pending')
+    await vi.waitFor(() => expect(firestoreMocks.setDoc).toHaveBeenCalledOnce())
+    resolveWrite()
+    await write
+
+    expect(statuses[statuses.length - 1]).toBe('synchronized')
+  })
+
+  it('stops publishing synchronization updates after status unsubscription', () => {
+    const repository = new FirestoreRepository({} as never, 'household-1')
+    const callback = vi.fn()
+    const unsubscribe = repository.subscribeSyncStatus(callback)
+    unsubscribe()
+
+    repository.subscribeItems(vi.fn(), vi.fn())
+    expect(callback).toHaveBeenCalledOnce()
+  })
+
+  it('invalidates old snapshot confirmation when collection subscriptions restart', () => {
+    firestoreMocks.snapshotMetadata = {
+      fromCache: false,
+      hasPendingWrites: false,
+    }
+    const repository = new FirestoreRepository({} as never, 'household-1')
+    const statuses: string[] = []
+    repository.subscribeSyncStatus((status) => statuses.push(status.state))
+    const unsubscribeItems = repository.subscribeItems(vi.fn(), vi.fn())
+    const unsubscribeCategories = repository.subscribeCategories(
+      vi.fn(),
+      vi.fn(),
+    )
+    expect(statuses[statuses.length - 1]).toBe('synchronized')
+
+    unsubscribeItems()
+    unsubscribeCategories()
+    firestoreMocks.snapshotMetadata = {
+      fromCache: true,
+      hasPendingWrites: false,
+    }
+    repository.subscribeItems(vi.fn(), vi.fn())
+
+    expect(statuses[statuses.length - 1]).toBe('synchronizing')
   })
 
   it('seeds default categories only for an empty household', async () => {

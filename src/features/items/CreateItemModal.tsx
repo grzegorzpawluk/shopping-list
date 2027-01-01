@@ -10,9 +10,22 @@ interface CreateItemModalProps {
 }
 
 export function CreateItemModal({ repository }: CreateItemModalProps) {
-  const [open, setOpen] = useState(false)
+  if (repository) {
+    return <CreateItemModalContent repository={repository} />
+  }
+  return <CreateItemModalWithAuth />
+}
+
+function CreateItemModalWithAuth() {
   const auth = useAuth()
-  const activeRepository = useActiveRepository(auth, repository)
+  const activeRepository = useActiveRepository(auth)
+  return <CreateItemModalContent repository={activeRepository} />
+}
+
+function CreateItemModalContent({
+  repository,
+}: Required<CreateItemModalProps>) {
+  const [open, setOpen] = useState(false)
 
   return (
     <>
@@ -29,7 +42,7 @@ export function CreateItemModal({ repository }: CreateItemModalProps) {
         mode="create"
         onClose={() => setOpen(false)}
         open={open}
-        repository={activeRepository}
+        repository={repository}
       />
     </>
   )

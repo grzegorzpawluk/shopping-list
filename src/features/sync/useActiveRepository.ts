@@ -20,13 +20,18 @@ export function useActiveRepository(
 ): ListRepository {
   const householdId =
     auth.status === 'authenticated' ? auth.user.householdId : undefined
+  const uid = auth.status === 'authenticated' ? auth.user.uid : undefined
   const [sharedRepository, setSharedRepository] = useState<{
     householdId: string
+    uid: string
     repository: ListRepository
   }>()
 
   useEffect(() => {
-    if (injectedRepository || auth.status !== 'authenticated' || !householdId) {
+    if (injectedRepository) {
+      return
+    }
+    if (auth.status !== 'authenticated' || !householdId || !uid) {
       return
     }
 
@@ -37,6 +42,7 @@ export function useActiveRepository(
         if (active) {
           setSharedRepository({
             householdId,
+            uid,
             repository: new FirestoreRepository(firestore, householdId),
           })
         }
@@ -53,7 +59,7 @@ export function useActiveRepository(
     return () => {
       active = false
     }
-  }, [auth.status, householdId, injectedRepository, onInitializationError])
+  }, [auth.status, householdId, uid, injectedRepository, onInitializationError])
 
   if (injectedRepository) {
     return injectedRepository
@@ -63,7 +69,8 @@ export function useActiveRepository(
   }
   if (
     sharedRepository &&
-    sharedRepository.householdId === householdId
+    sharedRepository.householdId === householdId &&
+    sharedRepository.uid === uid
   ) {
     return sharedRepository.repository
   }

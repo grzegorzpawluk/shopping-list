@@ -10,6 +10,15 @@ function createRepository() {
   const unsubscribe = vi.fn()
   const repository: ListRepository = {
     initialize: vi.fn(async () => undefined),
+    subscribeSyncStatus: vi.fn((callback) => {
+      callback({
+        mode: 'local',
+        state: 'local',
+        hasPendingChanges: false,
+        lastConfirmedAt: null,
+      })
+      return () => undefined
+    }),
     getItems: vi.fn(async () => []),
     getCategories: vi.fn(async () => []),
     subscribeItems: vi.fn((callback) => {

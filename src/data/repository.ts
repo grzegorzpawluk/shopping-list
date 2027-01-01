@@ -1,6 +1,20 @@
 import type { Category, Item } from './types'
 
 export type RepositoryErrorHandler = (error: unknown) => void
+export type RepositorySyncStatus =
+  | {
+      mode: 'local'
+      state: 'local'
+      hasPendingChanges: false
+      lastConfirmedAt: null
+    }
+  | {
+      mode: 'shared'
+      state: 'synchronizing' | 'pending' | 'synchronized'
+      hasPendingChanges: boolean
+      lastConfirmedAt: number | null
+    }
+
 export type ItemChanges = Partial<
   Pick<
     Item,
@@ -15,6 +29,9 @@ export interface ItemUpdate {
 
 export interface ListRepository {
   initialize(): Promise<void>
+  subscribeSyncStatus(
+    callback: (status: RepositorySyncStatus) => void,
+  ): () => void
   getItems(): Promise<Item[]>
   getCategories(): Promise<Category[]>
   subscribeItems(

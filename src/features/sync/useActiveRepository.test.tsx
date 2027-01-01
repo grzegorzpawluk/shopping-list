@@ -85,6 +85,31 @@ describe('useActiveRepository', () => {
     expect(result.current).toBe(secondRepository)
   })
 
+  it('creates a fresh shared repository when the authenticated user changes within one household', async () => {
+    const householdAuth = (uid: string): AuthState => ({
+      status: 'authenticated',
+      user: {
+        email: `${uid}@example.test`,
+        uid,
+        householdId: 'household-1',
+      },
+    })
+    const { result, rerender } = renderHook(
+      ({ auth }: { auth: AuthState }) => useActiveRepository(auth),
+      { initialProps: { auth: householdAuth('first-user') } },
+    )
+
+    await waitFor(() => expect(result.current).not.toBe(listRepository))
+    const firstRepository = result.current
+
+    rerender({ auth: householdAuth('second-user') })
+
+    expect(result.current).toBe(listRepository)
+    await waitFor(() => expect(result.current).not.toBe(listRepository))
+    expect(result.current).not.toBe(firstRepository)
+    expect(activeRepositoryMocks.getFirebaseFirestore).toHaveBeenCalledTimes(2)
+  })
+
   it('reports Firestore initialization failures instead of silently falling back', async () => {
     activeRepositoryMocks.getFirebaseFirestore.mockRejectedValueOnce({
       code: 'unavailable',

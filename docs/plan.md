@@ -247,6 +247,7 @@ Autouzupełnianie, drag & drop, animacje.
 6. Migracja Dexie → Firestore z porcjowaniem i checkpointami.
 7. Testy na dwóch urządzeniach.
 8. Konfiguracja wdrożenia.
+9. Status synchronizacji w nagłówku: agregować metadane istniejących subskrypcji produktów i kategorii przez kontrakt repozytorium; nie dodawać Firestore listenerów ani polling. Zielony status wymaga serwerowych snapshotów obu kolekcji bez pending writes. Gdy serwer nie potwierdzi danych, używać stanu bursztynowego; publiczny Firestore Web SDK nie pozwala wiarygodnie wykrywać offline, więc nie wywnioskować tego z `fromCache`/`navigator.onLine`.
 
 **Docelowy przepływ:**
 

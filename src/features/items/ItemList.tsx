@@ -26,6 +26,7 @@ const deletionToastDuration = 5000
 
 interface ItemListProps {
   repository?: ListRepository
+  auth?: ReturnType<typeof useAuth>
 }
 
 interface ItemRowProps {
@@ -197,8 +198,22 @@ function ItemRow({
   )
 }
 
-export function ItemList({ repository }: ItemListProps) {
+export function ItemList(props: ItemListProps) {
+  if (props.auth) {
+    return <ItemListContent {...props} auth={props.auth} />
+  }
+  return <ItemListWithAuth {...props} />
+}
+
+function ItemListWithAuth({ repository }: ItemListProps) {
   const auth = useAuth()
+  return <ItemListContent auth={auth} repository={repository} />
+}
+
+function ItemListContent({
+  auth,
+  repository,
+}: Required<Pick<ItemListProps, 'auth'>> & ItemListProps) {
   const [actionError, setActionError] = useState<string | null>(null)
   const handleRepositoryInitializationError = useCallback(
     () => setActionError(strings.sharedRepositoryUnavailable),

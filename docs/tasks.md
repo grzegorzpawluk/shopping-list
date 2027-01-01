@@ -133,6 +133,11 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
 - [ ] **T-36** Test na dwóch urządzeniach: zmiana A→B ≤ 3 s online; offline synchronizuje się po powrocie sieci; reset widoczny u obojga; brak utraty i ujawnienia danych po wylogowaniu.
 - [ ] **T-36a** Ocena Firebase Authentication with Identity Platform i Blocking Functions `beforeUserCreated` / `beforeUserSignedIn`: wymagania, koszty, korzyści; rekomendacja wdrożenia lub rezygnacji.
 - [ ] **T-37** Wdrożenie: wymagane `VITE_FIREBASE_*` w hostingu, autoryzowana domena Firebase Auth, sprawdzenie produkcyjnych Rules i zaproszenie/aktywacja drugiego członka. Nie dodawać `VITE_FIREBASE_ALLOWED_EMAIL_1/2`.
+- [ ] **T-42** Status synchronizacji w nagłówku:
+  - Pokazywać „Tryb lokalny” dla aktywnego Dexie; dla Firestore pokazywać „Zsynchronizowano” dopiero po serwerowych snapshotach produktów i kategorii bez oczekujących zapisów.
+  - Rozróżniać początkową synchronizację i oczekujące zmiany; szczegóły pokazują tryb, ostatnie potwierdzenie, pending changes i wyjaśnienie.
+  - Agregować metadane istniejących listenerów; nie dodawać listenerów/pollingu i nie uznawać `navigator.onLine` ani `fromCache` za dowód braku połączenia.
+  - Testy: lokalny tryb, oba snapshoty, cache, pending writes w obu kolekcjach, powrót do potwierdzenia, zmiana auth/repozytorium i cleanup. Ręcznie sprawdzić dwa urządzenia oraz pracę offline i po ponownym połączeniu. Do czasu dostępności wiarygodnego sygnału Firestore stan offline pozostaje niepotwierdzonym stanem synchronizacji; nie pokazywać czerwonego „Brak połączenia” na podstawie domysłów.
 
 ## Faza 5 — Utrzymanie
 

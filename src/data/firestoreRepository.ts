@@ -11,6 +11,7 @@ import {
   writeBatch,
   waitForPendingWrites as waitForFirestoreWrites,
   type Firestore,
+  type SnapshotMetadata,
   type Unsubscribe,
   type DocumentData,
 } from 'firebase/firestore'
@@ -19,6 +20,7 @@ import type {
   ItemUpdate,
   ListRepository,
   RepositoryErrorHandler,
+  RepositorySyncStatus,
 } from './repository'
 import type { Category, Item } from './types'
 import { mergeQty } from '../lib/duplicates'
@@ -93,6 +95,14 @@ function categoryFromFirestore(id: string, data: DocumentData): Category {
 export class FirestoreRepository implements ListRepository {
   private initialization?: Promise<void>
   private readonly pendingOperations = new Set<Promise<unknown>>()
+  private readonly syncStatusSubscribers = new Set<
+    (status: RepositorySyncStatus) => void
+  >()
+  private readonly collectionSyncMetadata: {
+    items?: SnapshotMetadata
+    categories?: SnapshotMetadata
+  } = {}
+  private lastConfirmedAt: number | null = null
   private readonly firestore: Firestore
   private readonly householdId: string
 
@@ -114,6 +124,14 @@ export class FirestoreRepository implements ListRepository {
       )
     }
     return this.initialization
+  }
+
+  subscribeSyncStatus(
+    callback: (status: RepositorySyncStatus) => void,
+  ): () => void {
+    this.syncStatusSubscribers.add(callback)
+    callback(this.getSyncStatus())
+    return () => this.syncStatusSubscribers.delete(callback)
   }
 
   async getItems(): Promise<Item[]> {
@@ -138,6 +156,7 @@ export class FirestoreRepository implements ListRepository {
   ): () => void {
     return this.subscribeCollection(
       this.itemsCollection(),
+      'items',
       (documentId, data) => itemFromFirestore(documentId, data),
       callback,
       onError,
@@ -150,6 +169,7 @@ export class FirestoreRepository implements ListRepository {
   ): () => void {
     return this.subscribeCollection(
       this.categoriesCollection(),
+      'categories',
       (documentId, data) => categoryFromFirestore(documentId, data),
       callback,
       onError,
@@ -372,9 +392,16 @@ export class FirestoreRepository implements ListRepository {
   private trackPendingOperation<T>(operation: () => Promise<T>): Promise<T> {
     const pendingOperation = operation()
     this.pendingOperations.add(pendingOperation)
+    this.emitSyncStatus()
     void pendingOperation.then(
-      () => this.pendingOperations.delete(pendingOperation),
-      () => this.pendingOperations.delete(pendingOperation),
+      () => {
+        this.pendingOperations.delete(pendingOperation)
+        this.emitSyncStatus(true)
+      },
+      () => {
+        this.pendingOperations.delete(pendingOperation)
+        this.emitSyncStatus()
+      },
     )
     return pendingOperation
   }
@@ -403,20 +430,70 @@ export class FirestoreRepository implements ListRepository {
 
   private subscribeCollection<T>(
     collectionRef: ReturnType<typeof collection>,
+    collectionName: 'items' | 'categories',
     mapDocument: (documentId: string, data: DocumentData) => T,
     callback: (values: T[]) => void,
     onError: RepositoryErrorHandler,
   ): Unsubscribe {
+    this.collectionSyncMetadata[collectionName] = undefined
+    this.emitSyncStatus()
     void this.initialize().catch(onError)
     return onSnapshot(
       collectionRef,
-      (snapshot) =>
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        this.updateCollectionSyncMetadata(collectionName, snapshot.metadata)
         callback(
           snapshot.docs.map((snapshotDoc) =>
             mapDocument(snapshotDoc.id, snapshotDoc.data()),
           ),
-        ),
-      onError,
+        )
+      },
+      (error) => {
+        this.collectionSyncMetadata[collectionName] = undefined
+        this.emitSyncStatus()
+        onError(error)
+      },
     )
+  }
+
+  private updateCollectionSyncMetadata(
+    collectionName: 'items' | 'categories',
+    metadata: SnapshotMetadata,
+  ): void {
+    this.collectionSyncMetadata[collectionName] = metadata
+    this.emitSyncStatus(true)
+  }
+
+  private getSyncStatus(): RepositorySyncStatus {
+    const metadata = Object.values(this.collectionSyncMetadata)
+    const hasPendingChanges =
+      this.pendingOperations.size > 0 ||
+      metadata.some((entry) => entry?.hasPendingWrites === true)
+    const hasServerSnapshots =
+      this.collectionSyncMetadata.items?.fromCache === false &&
+      this.collectionSyncMetadata.categories?.fromCache === false
+
+    return {
+      mode: 'shared',
+      state: hasPendingChanges
+        ? 'pending'
+        : hasServerSnapshots
+          ? 'synchronized'
+          : 'synchronizing',
+      hasPendingChanges,
+      lastConfirmedAt: this.lastConfirmedAt,
+    }
+  }
+
+  private emitSyncStatus(serverConfirmed = false): void {
+    let status = this.getSyncStatus()
+    if (serverConfirmed && status.state === 'synchronized') {
+      this.lastConfirmedAt = Date.now()
+      status = this.getSyncStatus()
+    }
+    for (const callback of this.syncStatusSubscribers) {
+      callback(status)
+    }
   }
 }
