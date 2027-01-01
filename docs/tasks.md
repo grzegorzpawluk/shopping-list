@@ -98,15 +98,15 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
 
 ### Konflikty i duplikaty
 
-- [ ] **T-34b** 🔍 Strategia konfliktów i duplikatów między urządzeniami:
+- [x] **T-34b** 🔍 Strategia konfliktów i duplikatów między urządzeniami:
   - Wprowadzić LWW dla konkurencyjnych zmian tego samego pola.
-  - Używać częściowych aktualizacji dokumentu; zmiana `checked` na urządzeniu A i `qty` na B ma zachować obie wartości.
-  - Dwie zmiany tego samego pola rozstrzygać przez ostatnią aktualizację; preferować `serverTimestamp()` dla `updatedAt` i opisać ograniczenia przy pracy offline.
+  - Zwykłe edycje używają częściowych `updateItem` / `updateItems`; różne pola nie nadpisują się wzajemnie.
+  - `updatedAt` w Firestore pochodzi z `serverTimestamp()`; dla tego samego pola wygrywa zapis ostatni zatwierdzony przez serwer. Kolejność między klientami offline nie jest globalnie arbitralna.
   - Nie dodawać blokad edycji, rewizji ani historii zmian.
   - Po synchronizacji wykrywać aktywne duplikaty przez `normalizeName`.
   - Wyświetlać propozycję scalenia; nie scalać automatycznie w tle.
-  - Potwierdzone scalenie zachowuje wybrany dokument i soft-deletes drugi; ilości przeliczać przez istniejące `mergeQty`; niewspółmierne jednostki pozostawić osobno.
-  - Testy dwóch klientów/emulatora: różne pola, to samo pole, równoległe dodanie tej samej nazwy, propozycja scalenia, anulowanie, zatwierdzenie i retry. FR-19, FR-20.
+  - Propozycja pokazuje zachowywany najstarszy dokument (`createdAt`, potem ID); potwierdzone scalenie aktywnych duplikatów jest transakcyjne, zachowuje ten dokument i soft-deletes drugi. Ilości przelicza przez `mergeQty`, niewspółmierne jednostki pozostawia osobno.
+  - Testy dwóch klientów/emulatora obejmują różne pola, to samo pole, równoległe dodanie tej samej nazwy, propozycję, pozostawienie osobno, zatwierdzenie i retry. FR-19, FR-20.
 
 ### Migracja i operacje wsadowe
 

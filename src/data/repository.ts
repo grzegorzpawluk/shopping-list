@@ -1,6 +1,17 @@
 import type { Category, Item } from './types'
 
 export type RepositoryErrorHandler = (error: unknown) => void
+export type ItemChanges = Partial<
+  Pick<
+    Item,
+    'name' | 'qty' | 'unit' | 'categoryId' | 'checked' | 'recurring' | 'deletedAt'
+  >
+>
+
+export interface ItemUpdate {
+  id: string
+  changes: ItemChanges
+}
 
 export interface ListRepository {
   initialize(): Promise<void>
@@ -15,6 +26,9 @@ export interface ListRepository {
     onError: RepositoryErrorHandler,
   ): () => void
   upsertItem(item: Item): Promise<void>
+  updateItem(id: string, changes: ItemChanges): Promise<void>
+  updateItems(updates: ItemUpdate[]): Promise<void>
+  mergeItems(keepId: string, removeId: string): Promise<void>
   softDeleteItem(id: string): Promise<void>
   upsertCategory(category: Category): Promise<void>
   softDeleteCategory(id: string): Promise<void>

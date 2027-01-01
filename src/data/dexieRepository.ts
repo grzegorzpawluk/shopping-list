@@ -1,6 +1,13 @@
 import Dexie, { type Subscription } from 'dexie'
-import type { ListRepository, RepositoryErrorHandler } from './repository'
+import type {
+  ItemChanges,
+  ItemUpdate,
+  ListRepository,
+  RepositoryErrorHandler,
+} from './repository'
 import type { ShoppingListDatabase } from './db'
+import { mergeQty } from '../lib/duplicates'
+import { normalizeName } from '../lib/normalize'
 import type { Category, Item } from './types'
 
 export class DexieRepository implements ListRepository {
@@ -40,6 +47,60 @@ export class DexieRepository implements ListRepository {
   async upsertItem(item: Item): Promise<void> {
     await this.ensureInitialized()
     await this.database.items.put(item)
+  }
+
+  async updateItem(id: string, changes: ItemChanges): Promise<void> {
+    await this.updateItems([{ id, changes }])
+  }
+
+  async updateItems(updates: ItemUpdate[]): Promise<void> {
+    await this.ensureInitialized()
+    await this.database.transaction('rw', this.database.items, async () => {
+      for (const { id, changes } of updates) {
+        const affectedRows = await this.database.items.update(id, {
+          ...changes,
+          updatedAt: Date.now(),
+        })
+
+        if (affectedRows === 0) {
+          throw new Error(`Cannot update item "${id}": item was not found.`)
+        }
+      }
+    })
+  }
+
+  async mergeItems(keepId: string, removeId: string): Promise<void> {
+    await this.ensureInitialized()
+    await this.database.transaction('rw', this.database.items, async () => {
+      const keep = await this.database.items.get(keepId)
+      const remove = await this.database.items.get(removeId)
+
+      if (
+        !keep ||
+        !remove ||
+        keep.deletedAt !== null ||
+        remove.deletedAt !== null ||
+        normalizeName(keep.name) !== normalizeName(remove.name)
+      ) {
+        throw new Error('Cannot merge items: active duplicates were not found.')
+      }
+
+      const result = mergeQty(keep, remove)
+      if (result.kind !== 'merged') {
+        throw new Error('Cannot merge items with incompatible units.')
+      }
+
+      const timestamp = Date.now()
+      await this.database.items.update(keepId, {
+        qty: result.qty,
+        checked: false,
+        updatedAt: timestamp,
+      })
+      await this.database.items.update(removeId, {
+        deletedAt: timestamp,
+        updatedAt: timestamp,
+      })
+    })
   }
 
   async softDeleteItem(id: string): Promise<void> {

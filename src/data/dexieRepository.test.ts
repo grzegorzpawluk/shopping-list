@@ -51,6 +51,47 @@ describe('DexieRepository', () => {
     })
   })
 
+  it('partially updates fields and keeps unrelated values', async () => {
+    await repository.upsertItem(item)
+    await repository.updateItem(item.id, { checked: true })
+
+    await expect(repository.getItems()).resolves.toMatchObject([
+      { ...item, checked: true, updatedAt: expect.any(Number) },
+    ])
+  })
+
+  it('merges active duplicate quantities and soft-deletes the removed record', async () => {
+    const keep = { ...item, name: ' Mléko ', qty: 1, checked: true }
+    const remove = {
+      ...item,
+      id: 'item-2',
+      name: 'Mleko',
+      qty: 500,
+      unit: 'ml' as const,
+      categoryId: 'other-category',
+    }
+    await repository.upsertItem(keep)
+    await repository.upsertItem(remove)
+
+    await repository.mergeItems(keep.id, remove.id)
+
+    await expect(repository.getItems()).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: keep.id,
+          qty: 1.5,
+          checked: false,
+          categoryId: keep.categoryId,
+        }),
+        expect.objectContaining({
+          id: remove.id,
+          deletedAt: expect.any(Number),
+          categoryId: remove.categoryId,
+        }),
+      ]),
+    )
+  })
+
   it('updates item subscribers and reports subscription errors', async () => {
     const receivedItems: Item[][] = []
     const onError = vi.fn()

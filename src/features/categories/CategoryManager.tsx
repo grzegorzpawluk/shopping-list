@@ -257,10 +257,13 @@ export function CategoryManager({
     setError(null)
     setSuccess(null)
     try {
-      await actions.bulkApply({
-        items: changes.items,
-        categories: [changes.category],
-      })
+      await actions.updateItems(
+        changes.items.map((item) => ({
+          id: item.id,
+          changes: { categoryId: item.categoryId },
+        })),
+      )
+      await actions.bulkApply({ categories: [changes.category] })
       setPendingDelete(null)
       setSuccess(strings.categoryDeleted)
     } catch (deleteError: unknown) {

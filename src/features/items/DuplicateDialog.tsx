@@ -11,6 +11,7 @@ interface DuplicateDialogProps {
   isSaving: boolean
   mergeLabel: string
   separateLabel: string
+  description?: string
   error?: string | null
   onMerge: () => void
   onSeparate: () => void
@@ -24,6 +25,7 @@ export function DuplicateDialog({
   isSaving,
   mergeLabel,
   separateLabel,
+  description,
   error,
   onMerge,
   onSeparate,
@@ -36,6 +38,7 @@ export function DuplicateDialog({
       title={strings.duplicateTitle(existing.name, existing.qty, existing.unit)}
     >
       <div className="space-y-3">
+        {description && <p>{description}</p>}
         {mergeResult.kind === 'merged' ? (
           <p>
             {strings.duplicateCombinedQuantity(

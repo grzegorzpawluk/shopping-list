@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Item } from '../data/types'
-import { findDuplicate, mergeQty } from './duplicates'
+import { findDuplicate, findDuplicateGroups, mergeQty } from './duplicates'
 
 const existingItem: Item = {
   id: 'existing',
@@ -36,6 +36,24 @@ describe('findDuplicate', () => {
 
   it('does not match an empty normalized name', () => {
     expect(findDuplicate([existingItem], '   ')).toBeUndefined()
+  })
+})
+
+describe('findDuplicateGroups', () => {
+  it('groups only active products by normalized name and keeps a stable order', () => {
+    const later = { ...existingItem, id: 'later', createdAt: 3 }
+    const earlier = {
+      ...existingItem,
+      id: 'earlier',
+      name: ' mleko ',
+      createdAt: 2,
+    }
+    const deleted = { ...existingItem, id: 'deleted', deletedAt: 4 }
+    const other = { ...existingItem, id: 'other', name: 'Chleb' }
+
+    expect(findDuplicateGroups([later, deleted, other, earlier])).toEqual([
+      [earlier, later],
+    ])
   })
 })
 

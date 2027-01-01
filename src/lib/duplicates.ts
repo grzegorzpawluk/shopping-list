@@ -7,6 +7,47 @@ export type MergeQtyResult =
 
 type Quantity = Pick<Item, 'qty' | 'unit'>
 
+export function findDuplicateGroups(
+  items: readonly Item[],
+): Item[][] {
+  const groups = new Map<string, Item[]>()
+
+  for (const item of items) {
+    if (item.deletedAt !== null) {
+      continue
+    }
+
+    const normalizedName = normalizeName(item.name)
+    if (!normalizedName) {
+      continue
+    }
+
+    const group = groups.get(normalizedName)
+    if (group) {
+      group.push(item)
+    } else {
+      groups.set(normalizedName, [item])
+    }
+  }
+
+  return [...groups.values()]
+    .filter((group) => group.length > 1)
+    .map((group) =>
+      group.sort(
+        (first, second) => {
+          const createdAtOrder = first.createdAt - second.createdAt
+          if (createdAtOrder !== 0) {
+            return createdAtOrder
+          }
+          return first.id < second.id ? -1 : first.id > second.id ? 1 : 0
+        },
+      ),
+    )
+    .sort((first, second) =>
+      normalizeName(first[0].name).localeCompare(normalizeName(second[0].name)),
+    )
+}
+
 export function findDuplicate(
   items: readonly Item[],
   name: string,

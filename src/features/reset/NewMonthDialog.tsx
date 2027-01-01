@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
-import type { ListRepository } from '../../data/repository'
+import type { ItemChanges, ListRepository } from '../../data/repository'
 import type { Item } from '../../data/types'
 import { resetItems, type ResetMode } from '../../lib/reset'
 import { strings } from '../../lib/strings'
@@ -37,9 +37,27 @@ export function NewMonthDialog({
     setError(null)
     try {
       const beforeReset = items.map((item) => ({ ...item }))
-      await actions.bulkApply({
-        items: resetItems(items, mode),
+      const currentItems = new Map(items.map((item) => [item.id, item]))
+      const updates = resetItems(items, mode).flatMap((updatedItem) => {
+        const currentItem = currentItems.get(updatedItem.id)
+        if (!currentItem) {
+          throw new Error(
+            `Cannot reset item "${updatedItem.id}": item was not found.`,
+          )
+        }
+
+        const changes: ItemChanges = {}
+        if (currentItem.checked !== updatedItem.checked) {
+          changes.checked = updatedItem.checked
+        }
+        if (currentItem.deletedAt !== updatedItem.deletedAt) {
+          changes.deletedAt = updatedItem.deletedAt
+        }
+        return Object.keys(changes).length > 0
+          ? [{ id: updatedItem.id, changes }]
+          : []
       })
+      await actions.updateItems(updates)
       onApplied(beforeReset, strings.resetCompleted)
       onClose()
     } catch (resetError: unknown) {

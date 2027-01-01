@@ -112,6 +112,9 @@ export const strings = {
   duplicateTitle: (name: string, qty: number, unit: Unit) =>
     `${name} już jest na liście (${qty} ${unit}).`,
   duplicateWillRestore: 'Produkt jest kupiony i zostanie przywrócony.',
+  duplicateKeepSeparate: 'Pozostaw osobno',
+  duplicateSyncedDescription: (name: string, qty: number, unit: Unit) =>
+    `Znaleziono duplikaty po synchronizacji. Po scaleniu pozostanie starszy wpis „${name}” (${qty} ${unit}).`,
   edit: 'Edytuj',
   editItem: (name: string) => `Edytuj produkt ${name}`,
   editItemTitle: (name: string) => `Edytuj produkt: ${name}`,

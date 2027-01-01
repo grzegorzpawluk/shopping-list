@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Toast } from '../../components/Toast'
+import type { ItemChanges, ListRepository } from '../../data/repository'
 import type { Item } from '../../data/types'
 import { FirestoreRepository } from '../../data/firestoreRepository'
-import type { ListRepository } from '../../data/repository'
+import { findDuplicateGroups, mergeQty } from '../../lib/duplicates'
 import { groupItemsByCategory } from '../../lib/group'
 import { normalizeName } from '../../lib/normalize'
 import { sortItems, type ItemSortMode } from '../../lib/sort'
@@ -16,6 +17,7 @@ import { NewMonthDialog } from '../reset/NewMonthDialog'
 import { ImportExportDialog } from '../transfer/ImportExportDialog'
 import { useAuth } from '../sync/useAuth'
 import { useActiveRepository } from '../sync/useActiveRepository'
+import { DuplicateDialog } from './DuplicateDialog'
 import { ProductFormModal } from './ProductFormModal'
 import { useItems } from './hooks/useItems'
 
@@ -49,12 +51,26 @@ interface DeletionUndoEntry {
   isExiting?: boolean
 }
 
-function updateItem(item: Item, changes: Partial<Item>): Item {
-  return {
-    ...item,
-    ...changes,
-    updatedAt: Date.now(),
+function duplicatePairKey(first: Item, second: Item): string {
+  return `${normalizeName(first.name)}:${[first.id, second.id].sort().join(':')}`
+}
+
+function changedItemFields(current: Item, target: Item): ItemChanges {
+  const changes: ItemChanges = {}
+  if (current.name !== target.name) changes.name = target.name
+  if (current.qty !== target.qty) changes.qty = target.qty
+  if (current.unit !== target.unit) changes.unit = target.unit
+  if (current.categoryId !== target.categoryId) {
+    changes.categoryId = target.categoryId
   }
+  if (current.checked !== target.checked) changes.checked = target.checked
+  if (current.recurring !== target.recurring) {
+    changes.recurring = target.recurring
+  }
+  if (current.deletedAt !== target.deletedAt) {
+    changes.deletedAt = target.deletedAt
+  }
+  return changes
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -213,6 +229,14 @@ export function ItemList({ repository }: ItemListProps) {
   const [search, setSearch] = useState('')
   const [sortMode, setSortMode] = useState<ItemSortMode>('category')
   const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([])
+  const [dismissedDuplicatePairs, setDismissedDuplicatePairs] = useState(
+    () => new Set<string>(),
+  )
+  const [duplicateMergeError, setDuplicateMergeError] = useState<{
+    pairKey: string
+    error: string
+  } | null>(null)
+  const [isMergingDuplicate, setIsMergingDuplicate] = useState(false)
   const [deletionUndos, setDeletionUndos] = useState<DeletionUndoEntry[]>([])
   const [restoringDeletionIds, setRestoringDeletionIds] = useState<Set<string>>(
     () => new Set(),
@@ -225,7 +249,43 @@ export function ItemList({ repository }: ItemListProps) {
   const deletionUndosRef = useRef<DeletionUndoEntry[]>([])
   const deletionSequence = useRef(0)
   const restoreLocks = useRef(new Set<string>())
+  const mergingDuplicateRef = useRef(false)
   const closeEditSheet = useCallback(() => setEditingItem(null), [])
+  const duplicateGroups =
+    activeRepository instanceof FirestoreRepository && items
+      ? findDuplicateGroups(items)
+      : []
+  let duplicateCandidate: { keep: Item; remove: Item } | null = null
+  for (const group of duplicateGroups) {
+    for (let firstIndex = 0; firstIndex < group.length; firstIndex += 1) {
+      for (
+        let secondIndex = firstIndex + 1;
+        secondIndex < group.length;
+        secondIndex += 1
+      ) {
+        const first = group[firstIndex]
+        const second = group[secondIndex]
+        if (
+          !dismissedDuplicatePairs.has(duplicatePairKey(first, second))
+        ) {
+          duplicateCandidate = { keep: first, remove: second }
+          break
+        }
+      }
+      if (duplicateCandidate) {
+        break
+      }
+    }
+    if (duplicateCandidate) {
+      break
+    }
+  }
+  const duplicateCandidateKey = duplicateCandidate
+    ? duplicatePairKey(duplicateCandidate.keep, duplicateCandidate.remove)
+    : null
+  const duplicateMergeResult = duplicateCandidate
+    ? mergeQty(duplicateCandidate.keep, duplicateCandidate.remove)
+    : null
 
   useEffect(
     () => () => {
@@ -352,7 +412,7 @@ export function ItemList({ repository }: ItemListProps) {
 
   async function handleToggle(item: Item, checked: boolean): Promise<boolean> {
     try {
-      await actions.upsertItem(updateItem(item, { checked }))
+      await actions.updateItem(item.id, { checked })
       setActionError(null)
       return true
     } catch (error: unknown) {
@@ -366,7 +426,7 @@ export function ItemList({ repository }: ItemListProps) {
     quantity: number,
   ): Promise<boolean> {
     try {
-      await actions.upsertItem(updateItem(item, { qty: quantity }))
+      await actions.updateItem(item.id, { qty: quantity })
       setActionError(null)
       return true
     } catch (error: unknown) {
@@ -404,9 +464,7 @@ export function ItemList({ repository }: ItemListProps) {
       ),
     )
     try {
-      await actions.bulkApply({
-        items: [updateItem(entry.item, { deletedAt: null })],
-      })
+      await actions.updateItem(entry.item.id, { deletedAt: null })
       setActionError(null)
       if (deletionUndosRef.current.some(({ id }) => id === entry.id)) {
         dismissDeletionToast(entry)
@@ -441,9 +499,20 @@ export function ItemList({ repository }: ItemListProps) {
   async function handleUndo(entry: UndoEntry) {
     clearUndoTimer(entry.id)
     try {
-      await actions.bulkApply({
-        items: entry.items.map((item) => updateItem(item, {})),
+      const currentItems = new Map(
+        (await activeRepository.getItems()).map((item) => [item.id, item]),
+      )
+      const updates = entry.items.map((target) => {
+        const current = currentItems.get(target.id)
+        if (!current) {
+          throw new Error(`Cannot restore item "${target.id}": item not found.`)
+        }
+        return {
+          id: target.id,
+          changes: changedItemFields(current, target),
+        }
       })
+      await actions.updateItems(updates)
       setUndoEntries((current) =>
         current.filter((pendingEntry) => pendingEntry.id !== entry.id),
       )
@@ -451,6 +520,67 @@ export function ItemList({ repository }: ItemListProps) {
     } catch (error: unknown) {
       setActionError(getErrorMessage(error, strings.itemRestoreFailed))
       scheduleUndo(entry.items, entry.message)
+    }
+  }
+
+  function dismissDuplicate(keepSeparate: boolean) {
+    if (!duplicateCandidate) {
+      return
+    }
+
+    setDismissedDuplicatePairs((current) => {
+      const next = new Set(current)
+      next.add(
+        duplicatePairKey(duplicateCandidate.keep, duplicateCandidate.remove),
+      )
+      if (keepSeparate) {
+        const group = duplicateGroups.find(
+          (candidate) =>
+            normalizeName(candidate[0].name) ===
+            normalizeName(duplicateCandidate.keep.name),
+        )
+        if (group) {
+          for (
+            let firstIndex = 0;
+            firstIndex < group.length;
+            firstIndex += 1
+          ) {
+            for (
+              let secondIndex = firstIndex + 1;
+              secondIndex < group.length;
+              secondIndex += 1
+            ) {
+              next.add(duplicatePairKey(group[firstIndex], group[secondIndex]))
+            }
+          }
+        }
+      }
+      return next
+    })
+    setDuplicateMergeError(null)
+  }
+
+  async function handleMergeSyncedDuplicate() {
+    if (!duplicateCandidate || mergingDuplicateRef.current) {
+      return
+    }
+
+    const { keep, remove } = duplicateCandidate
+    const pairKey = duplicatePairKey(keep, remove)
+    mergingDuplicateRef.current = true
+    setIsMergingDuplicate(true)
+    setDuplicateMergeError(null)
+    try {
+      await actions.mergeItems(keep.id, remove.id)
+      setDismissedDuplicatePairs((current) => new Set(current).add(pairKey))
+    } catch (error: unknown) {
+      setDuplicateMergeError({
+        pairKey,
+        error: getErrorMessage(error, strings.itemMergeFailed),
+      })
+    } finally {
+      mergingDuplicateRef.current = false
+      setIsMergingDuplicate(false)
     }
   }
 
@@ -915,6 +1045,29 @@ export function ItemList({ repository }: ItemListProps) {
         <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
           {actionError}
         </p>
+      )}
+      {duplicateCandidate && duplicateMergeResult && (
+        <DuplicateDialog
+          description={strings.duplicateSyncedDescription(
+            duplicateCandidate.keep.name,
+            duplicateCandidate.keep.qty,
+            duplicateCandidate.keep.unit,
+          )}
+          error={
+            duplicateMergeError?.pairKey === duplicateCandidateKey
+              ? duplicateMergeError.error
+              : null
+          }
+          existing={duplicateCandidate.keep}
+          incoming={duplicateCandidate.remove}
+          isSaving={isMergingDuplicate}
+          mergeLabel={strings.mergeProducts}
+          mergeResult={duplicateMergeResult}
+          onCancel={() => dismissDuplicate(false)}
+          onMerge={() => void handleMergeSyncedDuplicate()}
+          onSeparate={() => dismissDuplicate(true)}
+          separateLabel={strings.duplicateKeepSeparate}
+        />
       )}
       {editingItem && (
         <ProductFormModal

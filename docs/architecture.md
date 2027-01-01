@@ -49,7 +49,7 @@ Aktualne hooki `useItems` i `useCategories` znajdują się w oddzielnych katalog
 Najważniejsza granica:
 - `ListRepository` — kontrakt operacji na liście;
 - `DexieRepository` — lokalna implementacja;
-- `FirestoreRepository` — planowana implementacja współdzielona.
+- `FirestoreRepository` — implementacja współdzielona, aktywowana po potwierdzeniu uprawnień.
 
 UI nie powinien zależeć od tego, która implementacja jest aktywna.
 
@@ -70,23 +70,20 @@ Aktualny interfejs znajduje się w `src/data/repository.ts`. Obejmuje:
 - inicjalizację;
 - jednorazowy odczyt produktów i kategorii;
 - subskrypcje zmian produktów i kategorii;
-- dodawanie/aktualizowanie;
+- pełny zapis `upsertItem` oraz częściowe `updateItem` / `updateItems`;
+- atomowe `mergeItems` dla dwóch aktywnych duplikatów;
 - soft delete;
 - operacje zbiorcze `bulkApply`.
 
-`DexieRepository` jest aktualną implementacją lokalną. `repositoryInstance.ts` udostępnia obecnie instancję Dexie.
+`DexieRepository` obsługuje listę lokalną, a `FirestoreRepository` listę współdzieloną. Aktywne repozytorium wybiera przepływ synchronizacji po weryfikacji dostępu.
 
-### Istotna luka przed Firestore
+### Obserwacja zmian
 
-Obecny `useRepositoryQuery` korzysta z `useLiveQuery` z `dexie-react-hooks`. To mechanizm reaktywny Dexie, a nie ogólny mechanizm obserwacji dowolnego repozytorium. Samo dodanie `FirestoreRepository` nie zapewni aktualizacji UI po snapshotach Firestore.
-
-W zadaniu T-34 należy doprowadzić do tego, aby hooki obserwowały kontrakt subskrypcji repozytorium (`subscribeItems` / `subscribeCategories`) lub równoważny wspólny mechanizm. Należy zachować:
+Hooki obserwują kontrakt subskrypcji repozytorium (`subscribeItems` / `subscribeCategories`). Należy zachować:
 - stan ładowania i obsługę błędów;
 - poprawne odpinanie subskrypcji;
 - testowalność i wstrzykiwanie repozytorium;
 - ochronę przed dostarczeniem nieaktualnych danych po zmianie aktywnego repozytorium.
-
-Przed zmianą interfejsu sprawdź wszystkie jego implementacje i miejsca użycia. Nie zakładaj, że `upsertItem` wystarczy do bezpiecznej obsługi równoczesnych aktualizacji pól w Firestore.
 
 ## 6. Tryby pracy — stan docelowy
 
@@ -150,9 +147,10 @@ Aplikacja nie włącza trwałego cache IndexedDB: używa `getFirestore()` i nie 
 
 Przy równoczesnych zmianach:
 - zmiany różnych pól jednego produktu powinny się zachować, np. `checked` z urządzenia A i `qty` z urządzenia B;
-- dla tego samego pola obowiązuje Last Write Wins;
-- aktualizacje powinny obejmować zmieniane pola, a nie bez potrzeby zastępować cały dokument;
-- `serverTimestamp()` jest preferowany dla serwerowej metadanej aktualizacji; lokalny zegar urządzenia nie jest wiarygodnym arbitrem konfliktu.
+- `updateItem` / `updateItems` zapisują tylko zmienione pola oraz `updatedAt: serverTimestamp()`;
+- dla tego samego pola wygrywa zapis ostatni w kolejności zatwierdzenia przez serwer;
+- kolejka danego klienta zachowuje kolejność offline, ale nie ma globalnego arbitra kolejności między urządzeniami;
+- pełny `upsertItem` pozostaje dla tworzenia i świadomych zapisów całego rekordu.
 
 Nie dodawaj blokad edycji, systemu rewizji ani historii zmian, jeśli użytkownik i dokumentacja nie zatwierdzą takiej zmiany.
 
@@ -162,7 +160,7 @@ Nie dodawaj blokad edycji, systemu rewizji ani historii zmian, jeśli użytkowni
 - Równoległe dodanie tej samej nazwy offline może utworzyć dwa dokumenty.
 - Po synchronizacji aplikacja wykrywa aktywne duplikaty przez istniejącą normalizację nazwy.
 - Aplikacja proponuje scalenie; nie scala automatycznie w tle.
-- Po potwierdzeniu użytkownika wybrany rekord zachowuje ID, a drugi jest soft-deleted. Ilości należy przeliczać istniejącą logiką `mergeQty`; jednostek niewspółmiernych nie wolno sumować.
+- Przy propozycji synchronizacyjnej jako zachowywany rekord wybierany jest najstarszy według `createdAt` (przy remisie według ID); interfejs pokazuje ten wybór. Po potwierdzeniu jego ID zostaje zachowane, a drugi dokument jest soft-deleted. `mergeItems` ponownie sprawdza duplikaty w transakcji i aktualizuje tylko ilość, stan `checked` oraz metadane; ilości są przeliczane przez `mergeQty`, a niewspółmierne jednostki nie są sumowane.
 
 ## 9. Kategorie i migracja — stan docelowy
 

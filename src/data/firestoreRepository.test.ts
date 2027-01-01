@@ -5,10 +5,13 @@ import type { Item } from './types'
 const firestoreMocks = vi.hoisted(() => ({
   setDoc: vi.fn(async () => undefined),
   updateDoc: vi.fn(async () => undefined),
+  transactionGet: vi.fn(),
+  transactionUpdate: vi.fn(),
   getDocs: vi.fn(),
   onSnapshot: vi.fn(),
   unsubscribe: vi.fn(),
   batchSet: vi.fn(),
+  batchUpdate: vi.fn(),
   batchCommit: vi.fn(async (): Promise<void> => undefined),
   waitForPendingWrites: vi.fn(async (): Promise<void> => undefined),
 }))
@@ -40,8 +43,22 @@ vi.mock('firebase/firestore', () => ({
   },
   setDoc: firestoreMocks.setDoc,
   updateDoc: firestoreMocks.updateDoc,
+  runTransaction: vi.fn(
+    async (
+      _firestore: unknown,
+      update: (transaction: {
+        get: typeof firestoreMocks.transactionGet
+        update: typeof firestoreMocks.transactionUpdate
+      }) => Promise<void>,
+    ) =>
+      update({
+        get: firestoreMocks.transactionGet,
+        update: firestoreMocks.transactionUpdate,
+      }),
+  ),
   writeBatch: vi.fn(() => ({
     set: firestoreMocks.batchSet,
+    update: firestoreMocks.batchUpdate,
     commit: firestoreMocks.batchCommit,
   })),
   waitForPendingWrites: firestoreMocks.waitForPendingWrites,
@@ -63,10 +80,108 @@ const item: Item = {
 describe('FirestoreRepository', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    firestoreMocks.transactionGet.mockReset()
+    firestoreMocks.transactionUpdate.mockReset()
     firestoreMocks.getDocs.mockResolvedValue({
       empty: false,
       docs: [],
     })
+  })
+
+  it('updates only supplied fields and adds a server timestamp', async () => {
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await repository.updateItem(item.id, { checked: true })
+
+    expect(firestoreMocks.batchUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+      {
+        checked: true,
+        updatedAt: { __serverTimestamp: true },
+      },
+    )
+  })
+
+  it('applies batched partial item updates without replacing other fields', async () => {
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await repository.updateItems([
+      { id: 'item-1', changes: { checked: true } },
+      { id: 'item-2', changes: { qty: 3 } },
+    ])
+
+    expect(firestoreMocks.batchUpdate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+      { checked: true, updatedAt: { __serverTimestamp: true } },
+    )
+    expect(firestoreMocks.batchUpdate).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ path: 'households/household-1/products/item-2' }),
+      { qty: 3, updatedAt: { __serverTimestamp: true } },
+    )
+    expect(firestoreMocks.batchCommit).toHaveBeenCalledOnce()
+  })
+
+  it('splits partial updates into safe Firestore batches', async () => {
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await repository.updateItems(
+      Array.from({ length: 451 }, (_, index) => ({
+        id: `item-${index}`,
+        changes: { checked: true },
+      })),
+    )
+
+    expect(firestoreMocks.batchUpdate).toHaveBeenCalledTimes(451)
+    expect(firestoreMocks.batchCommit).toHaveBeenCalledTimes(2)
+  })
+
+  it('atomically merges active duplicates without replacing unrelated fields', async () => {
+    const keep = { ...item, name: ' Mléko ', qty: 1, checked: true }
+    const remove = {
+      ...item,
+      id: 'item-2',
+      name: 'Mleko',
+      qty: 500,
+      unit: 'ml' as const,
+      categoryId: 'other-category',
+    }
+    firestoreMocks.transactionGet.mockImplementation(
+      async (reference: { path: string }) => {
+        const document = reference.path.endsWith('item-1') ? keep : remove
+        return {
+          id: document.id,
+          exists: () => true,
+          data: () => ({
+            ...document,
+            createdAt: { toMillis: () => document.createdAt },
+            updatedAt: { toMillis: () => document.updatedAt },
+          }),
+        }
+      },
+    )
+    const repository = new FirestoreRepository({} as never, 'household-1')
+
+    await repository.mergeItems(keep.id, remove.id)
+
+    expect(firestoreMocks.transactionUpdate).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ path: 'households/household-1/products/item-1' }),
+      {
+        qty: 1.5,
+        checked: false,
+        updatedAt: { __serverTimestamp: true },
+      },
+    )
+    expect(firestoreMocks.transactionUpdate).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ path: 'households/household-1/products/item-2' }),
+      expect.objectContaining({
+        deletedAt: { __serverTimestamp: true },
+        updatedAt: { __serverTimestamp: true },
+      }),
+    )
   })
 
   it('maps collection documents to the domain model', async () => {

@@ -3,6 +3,7 @@ import {
   doc,
   getDocs,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -13,8 +14,15 @@ import {
   type Unsubscribe,
   type DocumentData,
 } from 'firebase/firestore'
-import type { ListRepository, RepositoryErrorHandler } from './repository'
+import type {
+  ItemChanges,
+  ItemUpdate,
+  ListRepository,
+  RepositoryErrorHandler,
+} from './repository'
 import type { Category, Item } from './types'
+import { mergeQty } from '../lib/duplicates'
+import { normalizeName } from '../lib/normalize'
 
 const defaultCategoryNames = [
   'Warzywa i owoce',
@@ -166,6 +174,74 @@ export class FirestoreRepository implements ListRepository {
         },
         { merge: true },
       )
+    })
+  }
+
+  updateItem(id: string, changes: ItemChanges): Promise<void> {
+    return this.updateItems([{ id, changes }])
+  }
+
+  updateItems(updates: ItemUpdate[]): Promise<void> {
+    return this.trackPendingOperation(async () => {
+      await this.initialize()
+      for (let index = 0; index < updates.length; index += 450) {
+        const batch = writeBatch(this.firestore)
+        const chunk = updates.slice(index, index + 450)
+        for (const { id, changes } of chunk) {
+          batch.update(doc(this.itemsCollection(), id), {
+            ...changes,
+            updatedAt: serverTimestamp(),
+          })
+        }
+        await batch.commit()
+      }
+    })
+  }
+
+  mergeItems(keepId: string, removeId: string): Promise<void> {
+    return this.trackPendingOperation(async () => {
+      await this.initialize()
+      if (keepId === removeId) {
+        throw new Error('Cannot merge an item with itself.')
+      }
+
+      await runTransaction(this.firestore, async (transaction) => {
+        const keepRef = doc(this.itemsCollection(), keepId)
+        const removeRef = doc(this.itemsCollection(), removeId)
+        const [keepSnapshot, removeSnapshot] = await Promise.all([
+          transaction.get(keepRef),
+          transaction.get(removeRef),
+        ])
+
+        if (!keepSnapshot.exists() || !removeSnapshot.exists()) {
+          throw new Error('Cannot merge items: active duplicates were not found.')
+        }
+
+        const keep = itemFromFirestore(keepSnapshot.id, keepSnapshot.data())
+        const remove = itemFromFirestore(removeSnapshot.id, removeSnapshot.data())
+        if (
+          keep.deletedAt !== null ||
+          remove.deletedAt !== null ||
+          normalizeName(keep.name) !== normalizeName(remove.name)
+        ) {
+          throw new Error('Cannot merge items: active duplicates were not found.')
+        }
+
+        const result = mergeQty(keep, remove)
+        if (result.kind !== 'merged') {
+          throw new Error('Cannot merge items with incompatible units.')
+        }
+
+        transaction.update(keepRef, {
+          qty: result.qty,
+          checked: false,
+          updatedAt: serverTimestamp(),
+        })
+        transaction.update(removeRef, {
+          deletedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      })
     })
   }
 

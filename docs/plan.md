@@ -146,17 +146,20 @@ Przed zmianą kontraktu należy sprawdzić:
 - Dla tego samego pola ostatnia zmiana wygrywa.
 - Różne pola jednego dokumentu powinny być aktualizowane częściowo, aby zmiany nie nadpisywały się całym obiektem.
 - Przykład: A zmienia `checked`, B zmienia `qty` — obie zmiany mają pozostać. A i B zmieniają `qty` — wygrywa ostatnia zmiana według przyjętej metadanej aktualizacji.
-- Używaj `updateDoc`/`setDoc(..., {merge:true})` lub równoważnej operacji dla zmian częściowych.
-- `updatedAt` powinien pochodzić z `serverTimestamp()` dla potwierdzonych zapisów. Pamiętaj, że przy offline server timestamp może być tymczasowo szacowany przez SDK.
+- Zwykłe edycje używają `updateItem` / `updateItems`; pełny `upsertItem` jest przeznaczony do tworzenia i celowych zapisów pełnego rekordu.
+- Częściowe zapisy Firestore używają aktualizacji dokumentu i `serverTimestamp()` dla `updatedAt`. Dla konkurencyjnych zmian tego samego pola wygrywa zapis ostatni zatwierdzony przez serwer.
+- Kolejność offline jest zachowana w kolejce pojedynczego klienta; bez dodatkowego protokołu nie ma globalnego porządku między urządzeniami.
 - Nie dodawaj systemu rewizji, blokad edycji ani historii zmian na tym etapie.
-- Wyjaśnij w kodzie i testach ograniczenie: LWW może bezpowrotnie nadpisać wcześniejszą wartość tego samego pola.
+- LWW może bezpowrotnie nadpisać wcześniejszą wartość tego samego pola.
 
 ### 5.2 Duplikaty
 
 - ID UUID powoduje, że równoległe dodanie tej samej nazwy offline tworzy dwa dokumenty.
 - Po synchronizacji UI wykrywa aktywne duplikaty przez istniejące `normalizeName`.
 - Aplikacja proponuje scalenie; nie scala automatycznie w tle.
-- Po potwierdzeniu wybrany rekord zachowuje swoje ID, a drugi jest soft-deleted. Ilości są sumowane zgodnie z `mergeQty`; jednostki niewspółmierne nie są sumowane.
+- Dla propozycji synchronizacyjnej zachowywany jest najstarszy dokument według `createdAt` (przy remisie według ID), a wybór jest pokazany użytkownikowi.
+- Scalenie dwóch już zapisanych produktów jest transakcyjne: ponownie sprawdza aktywność i znormalizowane nazwy, zachowuje wybrany dokument, sumuje przez `mergeQty` i soft-deletes drugi dokument.
+- Jednostki niewspółmierne nie są sumowane; użytkownik może pozostawić produkty osobno.
 - Nie używaj globalnych lock documents ani unikalnego indeksu nazwy. Firestore nie zapewnia prostego constraintu unikalności po znormalizowanej nazwie.
 
 ## 6. Pierwsze zasilenie gospodarstwa i migracja

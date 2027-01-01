@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Toast } from '../../components/Toast'
-import type { ListRepository } from '../../data/repository'
+import type { ItemChanges, ListRepository } from '../../data/repository'
 import type { Item, Unit } from '../../data/types'
 import { findDuplicate, mergeQty } from '../../lib/duplicates'
 import { strings, unitOptions } from '../../lib/strings'
@@ -53,8 +53,19 @@ function createNewItem(
   }
 }
 
-function createTimestamp(): number {
-  return Date.now()
+function changedItemFields(initial: Item, updated: Item): ItemChanges {
+  const changes: ItemChanges = {}
+  if (initial.name !== updated.name) changes.name = updated.name
+  if (initial.qty !== updated.qty) changes.qty = updated.qty
+  if (initial.unit !== updated.unit) changes.unit = updated.unit
+  if (initial.categoryId !== updated.categoryId) {
+    changes.categoryId = updated.categoryId
+  }
+  if (initial.checked !== updated.checked) changes.checked = updated.checked
+  if (initial.recurring !== updated.recurring) {
+    changes.recurring = updated.recurring
+  }
+  return changes
 }
 
 export function ProductFormModal({
@@ -157,7 +168,14 @@ export function ProductFormModal({
     setIsSaving(true)
     setError(null)
     try {
-      await actions.upsertItem(item)
+      if (mode === 'edit' && initialProduct) {
+        const changes = changedItemFields(initialProduct, item)
+        if (Object.keys(changes).length > 0) {
+          await actions.updateItem(initialProduct.id, changes)
+        }
+      } else {
+        await actions.upsertItem(item)
+      }
       if (mode === 'create') {
         resetCreateName()
       } else {
@@ -224,7 +242,6 @@ export function ProductFormModal({
             unit,
             categoryId: selectedCategory.id,
             recurring,
-            updatedAt: createTimestamp(),
           }
         : createNewItem(
             trimmedName,
@@ -261,43 +278,34 @@ export function ProductFormModal({
       return
     }
 
-    const timestamp = createTimestamp()
     const existingBeforeMerge = pendingDuplicate.existing
     savingRef.current = true
     setIsSaving(true)
     setError(null)
     try {
       if (mode === 'create') {
-        await actions.bulkApply({
-          items: [
-            {
-              ...existingBeforeMerge,
-              qty: result.qty,
-              checked: false,
-              updatedAt: timestamp,
-            },
-          ],
+        await actions.updateItem(existingBeforeMerge.id, {
+          qty: result.qty,
+          checked: false,
         })
         setPendingDuplicate(null)
         scheduleMergeUndo(existingBeforeMerge)
         resetCreateName()
       } else {
         const editedBeforeMerge = initialProduct
-        await actions.bulkApply({
-          items: [
-            {
-              ...existingBeforeMerge,
-              qty: result.qty,
-              checked: false,
-              updatedAt: timestamp,
-            },
-            {
-              ...pendingDuplicate.incoming,
-              deletedAt: timestamp,
-              updatedAt: timestamp,
-            },
-          ],
-        })
+        if (editedBeforeMerge) {
+          const changes = changedItemFields(
+            editedBeforeMerge,
+            pendingDuplicate.incoming,
+          )
+          if (Object.keys(changes).length > 0) {
+            await actions.updateItem(editedBeforeMerge.id, changes)
+          }
+          await actions.mergeItems(
+            existingBeforeMerge.id,
+            editedBeforeMerge.id,
+          )
+        }
         if (editedBeforeMerge && onMergeUndo) {
           onMergeUndo(
             [existingBeforeMerge, editedBeforeMerge],
@@ -340,8 +348,9 @@ export function ProductFormModal({
     setIsSaving(true)
     setError(null)
     try {
-      await actions.bulkApply({
-        items: [{ ...mergeUndo.item, updatedAt: createTimestamp() }],
+      await actions.updateItem(mergeUndo.item.id, {
+        qty: mergeUndo.item.qty,
+        checked: mergeUndo.item.checked,
       })
       setMergeUndo(null)
     } catch (undoError: unknown) {
