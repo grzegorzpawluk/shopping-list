@@ -20,11 +20,14 @@ Plik: `docs/plan.md` · Odpowiada na pytanie **JAK** budujemy (zgodnie z `docs/s
 | D12 | Centralna allowlista w `config/access.allowedEmails` | Jedno źródło prawdy, egzekwowane przez Rules; bez zmiennych `VITE_FIREBASE_ALLOWED_EMAIL_*`. |
 | D13 | Migracja Dexie → gospodarstwo tylko po zgodzie | Brak automatycznego kopiowania danych. |
 | D14 | Bezpieczne przełączanie i kontrola cache | Brak ujawnienia danych i ukrywania oczekujących zapisów. |
-| D15 | Konflikty pól: Last Write Wins | Prosta, przewidywalna strategia dla dwóch użytkowników. |
+| D15 | Konkurencyjne edycje kompletnego produktu: optimistic concurrency + conflict resolution | Każda edycja stalej rewizji jest konfliktem; pola nie są automatycznie scalane. |
 | D16 | Duplikaty między urządzeniami: chwilowo dopuszczalne, scalanie proponowane użytkownikowi | Brak blokad nazw i automatycznego, zaskakującego łączenia. |
 | D17 | Produkty i kategorie jako osobne dokumenty | Niezależne aktualizacje i mniejsze konflikty. |
 | D18 | Operacje zbiorcze dzielone na porcje | Firestore WriteBatch ma limit 500 zapisów; migracja musi być wznawialna. |
 | D19 | Domyślne kategorie inicjalizowane idempotentnie | Dwa urządzenia nie powinny utworzyć kopii kategorii systemowych. |
+| D20 | Duplikaty: dwa etapy — deterministyczna normalizacja, następnie lokalna podobieństwo | Zwiększa tolerancję dla emoji i dodatkowych informacji bez blokowania użytkownika ani usuwania nazwy. |
+| D21 | Offline: trwała kolejka/outbox zależna od dopracowania T-45 | Kolejka SDK i osobny outbox muszą być zbadane; stale edycje nie mogą pominąć atomicznego testu rewizji. |
+| D22 | Walidacja formularza produktu: błędy pola w miejscu | Zachowuje mobile-first i dostępność bez duplikowania implementacji formularza. |
 
 ## 2. Struktura projektu
 
@@ -141,21 +144,36 @@ Przed zmianą kontraktu należy sprawdzić:
 
 ## 5. Strategia konfliktów
 
-### 5.1 Last Write Wins
+### 5.1 Obecna implementacja i docelowa zmiana
 
-- Dla tego samego pola ostatnia zmiana wygrywa.
-- Różne pola jednego dokumentu powinny być aktualizowane częściowo, aby zmiany nie nadpisywały się całym obiektem.
-- Przykład: A zmienia `checked`, B zmienia `qty` — obie zmiany mają pozostać. A i B zmieniają `qty` — wygrywa ostatnia zmiana według przyjętej metadanej aktualizacji.
-- Zwykłe edycje używają `updateItem` / `updateItems`; pełny `upsertItem` jest przeznaczony do tworzenia i celowych zapisów pełnego rekordu.
-- Częściowe zapisy Firestore używają aktualizacji dokumentu i `serverTimestamp()` dla `updatedAt`. Dla konkurencyjnych zmian tego samego pola wygrywa zapis ostatni zatwierdzony przez serwer.
-- Kolejność offline jest zachowana w kolejce pojedynczego klienta; bez dodatkowego protokołu nie ma globalnego porządku między urządzeniami.
-- Nie dodawaj systemu rewizji, blokad edycji ani historii zmian na tym etapie.
-- LWW może bezpowrotnie nadpisać wcześniejszą wartość tego samego pola.
+- Aktualne zadanie T-34b zastąpiło odrębne pola częściowymi zapisami i LWW. Jest to bieżąca implementacja dla zwykłych edycji, ale nie spełnia nowej decyzji, że każda konkurencyjna edycja tego samego produktu jest konfliktem.
+- Nowe zadanie T-45 wprowadza rewizję kompletnego produktu, bazową rewizję przechwyconą przy rozpoczęciu edycji i atomowy zapis oczekującej rewizji.
+- Najprostsza docelowa forma zapisu jest transakcyjna: odczytać aktualny produkt i sprawdzić oczekiwaną rewizję, a dopiero potem zaakceptować cały wpisany rekord i zwiększyć rewizję.
+- Klient nie może uznać konfliktu wyłącznie przez porównanie lokalnych danych i następnie wykonać zwykłego `updateDoc` lub `setDoc`.
+- `serverTimestamp()` pozostaje źródłem metadanych czasu, ale nie zastępuje wersji przy atomowym rozstrzyganiu edycji.
+- Kwestia zgodności danych bez rewizji musi być zaplanowana w T-45: produkty utworzone przed migracją potrzebują bezpiecznej początkowej rewizji lub równoważnej obsługi migracji.
 
-### 5.2 Duplikaty
+### 5.2 Kontrakt repozytorium i edycje
+
+- Wydzielić API edycji z bazową rewizją, np. rozszerzenie `updateItem`/`updateItems` o expected revision, albo jawny `updateItemIfRevision`, bez równoległego kontraktu o tej samej odpowiedzialności.
+- Tworzenie i usuwanie muszą mieć określoną relację do rewizji i konfliktów.
+- `upsertItem`/`bulkApply` mogą być nadal używane do tworzenia i kontrolowanych operacji wsadowych, ale zwykła edycja nie może omijać sprawdzenia rewizji.
+- Dexie powinien przechowywać identyczny kontrakt bazowej i zamierzonej wersji, aby konflikt był możliwy po przejściu online i aby lokalna edycja pozostała trwała.
+
+### 5.3 Stale wersje, konflikty i UI
+
+- Stale write zakończy się konfliktem po atomowym odczycie aktualnej wersji serwerowej.
+- UI T-47 pokazuje obie wersje i różnice; nie zapisuje automatycznie połączonych pól.
+- `Keep server`, `Apply mine` i ręczne połączenie wymagają ponownej atomowej weryfikacji najnowszej rewizji.
+- Wielokrotne konflikty są grupowane i nie blokują bezpowiadomieniowo niezwiązanych operacji.
+
+### 5.4 Duplikaty i dwa etapy detekcji
 
 - ID UUID powoduje, że równoległe dodanie tej samej nazwy offline tworzy dwa dokumenty.
-- Po synchronizacji UI wykrywa aktywne duplikaty przez istniejące `normalizeName`.
+- Etap A: deterministyczna normalizacja obejmuje trim, małe litery, białe znaki, Unicode, diakrytyki, `ł`, emoji i dekoracje bez usuwania znaczących słów.
+- Etap B: lokalna, niedroga podobieństwo nazw może sugerować np. `masło` i `masło jeśli na promocji`; nie może samoczynnie usuwać, blokować ani scalać.
+- Po synchronizacji UI wykrywa aktywne duplikaty po obu etapach i zawsze proponuje wybór użytkownika.
+- Oryginalna nazwa pozostaje bez zmian; dokładne dopasowanie po normalizacji również jest tylko sugestią.
 - Aplikacja proponuje scalenie; nie scala automatycznie w tle.
 - Dla propozycji synchronizacyjnej zachowywany jest najstarszy dokument według `createdAt` (przy remisie według ID), a wybór jest pokazany użytkownikowi.
 - Scalenie dwóch już zapisanych produktów jest transakcyjne: ponownie sprawdza aktywność i znormalizowane nazwy, zachowuje wybrany dokument, sumuje przez `mergeQty` i soft-deletes drugi dokument.
@@ -261,14 +279,24 @@ Autouzupełnianie, drag & drop, animacje.
 8. Wylogowanie przywraca Dexie, bez kopiowania danych chmurowych.
 9. Przełączenie jest blokowane lub wymaga decyzji użytkownika, jeśli stan oczekujących zapisów nie jest bezpieczny.
 
+### Kolejność nowych zadań
+
+1. T-43 (duplikaty) i T-44 (walidacja formularza) są niezależne i mogą być realizowane równolegle.
+2. T-45 ustanawia rewizję produktu i atomowe wykrywanie konfliktów.
+3. T-46 zależy od T-45 i dodaje trwałą kolejkę offline oraz rewalidację stanu serwera po reconnect.
+4. T-47 zależy od T-45 i T-46 i dostarcza UI rozwiązywania konfliktów.
+
 ## 9. Strategia testów
 
 - Jednostkowe: sortowanie, grupowanie, reset, import, normalizacja, duplikaty, sumowanie i konwersje.
 - Komponentowe: dodawanie, edycja, Toast pojedynczy (zastępowanie, X, timeout, restore).
 - Repozytoria: zgodność kontraktu Dexie/Firestore, mapowanie Timestamp, błędy, subskrypcje i cleanup.
 - Testy konfliktów:
-  - zmiana różnych pól przez dwa klienty zachowuje oba pola;
-  - zmiana tego samego pola rozstrzygana jest LWW;
+  - zmiana różnych lub tych samych pól przez dwa klienty tworzy konflikt, jeśli bazowa rewizja jest stara;
+  - stale write nie może zastąpić nowszej wersji;
+  - kolejne normalne edycje z aktualną rewizją są zapisywane;
+  - pending edit offline przetrwa reload i zostanie ponownie zweryfikowane po reconnect;
+  - decyzja UI zachowuje serwerową i lokalną wersję oraz nie zapisuje bez atomowej rewalidacji;
   - ponowne snapshoty nie uruchamiają automatycznego scalania duplikatów;
   - potwierdzone scalenie aktualizuje wybrany dokument i soft-deletes drugi.
 - Migracja:

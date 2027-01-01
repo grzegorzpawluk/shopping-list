@@ -31,7 +31,7 @@ Priorytet: **M** = MVP, **S** = synchronizacja, **N** = nice to have.
 | ID | Wymaganie | Pri |
 |---|---|---|
 | FR-1 | Dodanie produktu: nazwa (wymagana), ilość (domyślnie 1), jednostka, kategoria (domyślnie „Inne”). | M |
-| FR-1a | Wykrywanie duplikatów po znormalizowanej nazwie; przy dodawaniu i zmianie nazwy aplikacja może zaproponować scalenie i sumowanie ilości. | M |
+| FR-1a | Wykrywanie możliwych duplikatów po znormalizowanej nazwie i lokalnej podobieństwa; przy dodawaniu i zmianie nazwy aplikacja proponuje wybór, nigdy nie scala ani nie blokuje samoczynnie. | M |
 | FR-2 | Edycja i usunięcie produktu (soft delete, możliwość cofnięcia przez pojedynczy Toast przez ok. 5 s). | M |
 | FR-3 | Zmiana ilości przyciskami +/− bez wchodzenia w edycję. | M |
 | FR-4 | Odznaczanie „kupione” jednym tapnięciem; kupione wizualnie wyszarzone i przekreślone. | M |
@@ -49,9 +49,11 @@ Priorytet: **M** = MVP, **S** = synchronizacja, **N** = nice to have.
 | FR-16 | Zmiany synchronizują się w czasie rzeczywistym; Firestore kolejkuje zmiany offline; Dexie i Firestore nigdy nie zapisują jednocześnie jako aktywne repozytoria. | S |
 | FR-17 | Świadoma migracja listy lokalnej do gospodarstwa po zgodzie użytkownika; brak automatycznej migracji i brak kopiowania Firestore do Dexie przy wylogowaniu. | S |
 | FR-18 | Stabilne operacje zapisów: każda kończy stan zapisywania po sukcesie lub błędzie, blokuje wielokrotne wywołanie i nie zamyka formularza przed potwierdzonym sukcesem. | M |
-| FR-19 | Obsługa konfliktów synchronizacji: Last Write Wins dla konkurencyjnych zmian tego samego pola; zmiany różnych pól jednego dokumentu nie powinny nadpisywać się wzajemnie. | S |
+| FR-19 | Obsługa konfliktów synchronizacji: każda konkurencyjna edycja tego samego produktu jest konfliktem; pełny zapis musi być rewidowany atomowo i nigdy nie może zastąpić stalej wersji serwerowej bez jawnej decyzji użytkownika. | S |
 | FR-20 | Duplikaty powstałe równolegle na urządzeniach mogą istnieć chwilowo; aplikacja wykrywa je po synchronizacji i proponuje użytkownikowi scalenie. Automatyczne scalenie duplikatów po synchronizacji nie jest wymagane. | S |
 | FR-21 | Pierwsze zasilenie gospodarstwa: domyślne kategorie są tworzone, gdy gospodarstwo nie ma jeszcze kategorii; lokalne produkty i kategorie są przenoszone wyłącznie przez potwierdzoną migrację Dexie → Firestore. | S |
+| FR-22 | Formularze produktów pokazują walidację pola w miejscu, z czerwonym obramowaniem, czytelnym komunikatem, dostępnością i stabilnym układem mobilnym. | M |
+| FR-23 | Konflikt edycji produktu pokazuje wersję serwerową i oczekującą wersję użytkownika oraz umożliwia jawne zachowanie jednej lub ręczne połączenie wartości z ponowną atomową weryfikacją rewizji. | S |
 
 ## 6. Kryteria akceptacji
 
@@ -61,7 +63,12 @@ Domyślny zestaw zawiera: Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Pro
 
 ### FR-1a — Duplikaty w jednym urządzeniu
 
-- Normalizacja nazwy: trim → małe litery → zwinięte spacje → usunięte znaki diakrytyczne.
+- Normalizacja nazwy jest deterministyczna i lokalna: trim → małe litery → zwinięte spacje → Unicode normalization → usunięte znaki diakrytyczne i ł → usunięcie emoji oraz dekoracyjnych symboli; nie usuwa się słów, przy których istnieje ryzyko utraty znaczenia.
+- Występują dwa poziomy sugestii: dokładny wynik normalizacji oraz lokalny mechanizm podobieństwa dla nazw o wspólnym rdzeniu lub dodatkowej informacji zakupowej.
+- Przykłady docelowe: `pomarańcze`, `POMARAŃCZE`, `pomarańcze 🍊` są równoważnymi propozycjami; `masło` i `masło jeśli na promocji` mogą być duplikatem, ale pozostają osobnymi produktami do decyzji użytkownika.
+- Oryginalna nazwa wpisanego produktu nigdy nie jest automatycznie zmieniana ani skracana.
+- Zawsze pokazuje się decyzję „użyj istniejącego” albo „dodaj osobno”; dokładne dopasowanie po normalizacji również jest tylko sugestią.
+- Funkcja działa offline i nie wywołuje API, modelu AI ani płatnej usługi.
 - Ta sama jednostka: ilości sumują się.
 - g↔kg i ml↔l są przeliczane do jednostki istniejącego produktu.
 - Jednostki niewspółmierne (np. szt. i kg): nie sumują się; dialog oferuje dodanie osobno albo anulowanie.
@@ -156,13 +163,14 @@ Operacje produktów, kategorii, resetu, importu, migracji i scalania obsługują
 
 ### FR-19 — Strategia konfliktów
 
-- **Last Write Wins (LWW):** dla konkurencyjnych zmian tego samego pola wygrywa ostatnia zmiana według wiarygodnego znacznika czasu aktualizacji.
-- Zapis pojedynczego pola powinien używać aktualizacji częściowej (`updateDoc` lub równoważnej operacji), a nie bezwarunkowego zastępowania całego dokumentu, jeśli użytkownik zmienił tylko jedno pole.
-- Jeśli urządzenie A zmieni `checked`, a urządzenie B w tym samym czasie zmieni `qty`, obie zmiany powinny zostać zachowane.
-- Jeśli oba urządzenia zmienią `qty`, zastosowana zostanie wartość ostatniej zmiany zgodnie z LWW.
-- Nie należy traktować zegara urządzenia jako w pełni wiarygodnego źródła czasu. Preferowany jest serwerowy znacznik czasu Firestore (`serverTimestamp`) do metadanych aktualizacji; model domenowy może nadal udostępniać czas jako Unix ms.
-- Przy wielu zmianach oczekujących offline należy zachować kolejność operacji danego klienta. Nie obiecuje się globalnego porządku absolutnego pomiędzy urządzeniami bez dodatkowego protokołu.
-- LWW nie jest historią zmian i nie zapewnia odzyskania nadpisanej wartości. Historia/wersjonowanie nie wchodzi do obecnego zakresu.
+- Każda modyfikacja istniejącego produktu odczytuje bazową wersję w chwili rozpoczęcia edycji i zapisuje pełny produkt jako operację sprawdzającą oczekiwaną rewizję.
+- Współbieżna edycja dwóch użytkowników jest konfliktem niezależnie od tego, czy zmieniają to samo czy inne pola.
+- Konflikt rozwiązuje się tylko po podjęciu decyzji przez użytkownika; aplikacja nie scala różnych pól stalej wersji automatycznie.
+- Porównanie rewizji i zapis muszą być atomowe po stronie serwera (docelowo transakcja Firestore lub równoważny mechanizm). Porównanie po stronie klienta i zwykły `updateDoc` jest niewystarczające.
+- Przyjęta rewizja jest zwiększana tylko dla zaakceptowanego zapisu; stale write nie może zastąpić nowszej wersji.
+- Dopuszcza się zachowanie `updatedBy` i metadanych diagnostycznych, ale nie są one sposobem rozwiązywania konfliktu.
+- Implementacja musi uwzględniać Security Rules, kompatybilność z aktualnym `ListRepository`, tworzenie i usuwanie produktu.
+- Istniejący zapis częściowy może być użyty tylko wtedy, gdy jednocześnie spełnia atomowy test rewizji i nie próbuje obejść konfliktu.
 
 ### FR-20 — Duplikaty między urządzeniami
 
@@ -182,6 +190,32 @@ Operacje produktów, kategorii, resetu, importu, migracji i scalania obsługują
 - Produkty i lokalne kategorie użytkownika trafiają do gospodarstwa dopiero przez świadomie uruchomioną migrację FR-17.
 - Jeśli użytkownik nie chce migrować danych, korzysta z istniejącej listy gospodarstwa; lokalne dane Dexie pozostają lokalne.
 - Kolejne dodawanie/edycja produktów i kategorii po aktywacji `FirestoreRepository` zapisuje bezpośrednio do Firestore.
+
+### FR-16a — Offline i oczekujące operacje edycji
+
+- Użytkownik może kontynuować edycję listy bez połączenia.
+- Oczekujące edycje produktu są zachowywane trwało i mogą przetrwać przeładowanie aplikacji.
+- Każda oczekująca edycja rejestruje bazową rewizję produktu oraz zamierzone zmiany.
+- Przy ponownym połączeniu operacja jest ponawiana bez powtórnego zastosowania i bez atomowego obejścia kontroli rewizji.
+- Konflikt po rewalidacji serwera zachowuje zarówno nową wersję serwerową, jak i lokalną wersję użytkownika; żadna nie jest cicho tracona.
+- Oczekujące operacje są izolowane przez konto i gospodarstwo i nie mogą ujawnić danych po zmianie sesji.
+- Tylko jawne potwierdzenie użytkownika może odrzucić lub zastąpić jego oczekującą zmianę.
+
+### FR-22 — Inline validation formularza produktu
+
+- Nazwa pusta i niepoprawna ilość otrzymują osobny komunikat bezpośrednio pod odpowiednim polem.
+- Niepoprawne pola mają czerwone obramowanie i odpowiednio ustawione `aria-invalid` oraz `aria-describedby`.
+- Jeśli kilka pól jest niepoprawnych, wszystkie ich błędy są widoczne jednocześnie.
+- Korekta pola usuwa lub aktualizuje jego błąd; wynikowe dane formularza nie są tracone.
+- Błędy pozostają czytelne przy otwartej klawiaturze, bez przewidywania, że widoczny jest tylko generalny komunikat u dołu modala.
+
+### FR-23 — UI rozwiązywania konfliktów produktu
+
+- Konflikt prezentuje wersję serwerową, oczekującą wersję użytkownika i różnice między nimi.
+- Widoczna jest nazwa produktu oraz istotne pola: nazwa, ilość, jednostka, kategoria, kupione i stały.
+- Użytkownik może zachować wersję serwerową, zastosować swoją wersję po ponownym atomowym sprawdzeniu lub ręcznie połączyć wartości i zapisać nową wersję.
+- Zachowanie własnej wersji nie może obejść kolejnego testu rewizji serwerowej.
+- Interfejs obsługuje wiele konfliktów czytelnie i nie blokuje niezwiązanych operacji bez potrzeby.
 
 ## 7. Model danych
 
@@ -253,6 +287,7 @@ households/
         createdAt: Timestamp
         updatedAt: Timestamp
         deletedAt: Timestamp | null
+        revision: number
         updatedBy: string (opcjonalnie)
 
     categories/
@@ -271,13 +306,14 @@ Zasady:
 - ID dokumentu jest ID produktu/kategorii; nie trzeba powielać `id` w polach dokumentu.
 - ID produktów są UUID generowanymi po stronie klienta. ID domyślnych kategorii są deterministyczne i stabilne.
 - `createdAt` i `updatedAt` są przechowywane jako Firestore `Timestamp`; `deletedAt` jako `Timestamp | null`. Adapter mapuje je na liczby Unix ms w modelu aplikacji.
-- `updatedBy` może służyć diagnostyce, ale nie jest wymagane do działania LWW.
-- Nie tworzymy globalnych blokad nazw, tablic produktów, blokad edycji ani historii rewizji.
+- `revision` jest docelowym numerem rewizji kompletnego dokumentu produktu i jest zwiększany atomowo po zaakceptowanym zapisie. Samo dodanie pola bez transakcyjnego sprawdzenia oczekiwanej rewizji nie wystarcza.
+- `updatedBy` może służyć diagnostyce i identyfikacji autora ostatniej zmiany.
+- Nie tworzymy globalnych blokad nazw ani historii rewizji. Mechanizm rewizji jest rozłączny od historii zmian.
 - `categoryId` wskazuje dokument kategorii w tym samym gospodarstwie. Usuwanie kategorii przenosi aktywne produkty do „Inne” i soft-deletes kategorię w jednej kontrolowanej operacji.
 
 ### Unikalność nazwy
 
-`normalizeName(name)` = trim → małe litery → zwinięte spacje → usunięte znaki diakrytyczne. Wartość jest obliczana, a nie zapisywana jako klucz unikalności. Unikalność obowiązuje na poziomie UX, nie jest gwarantowana przez bazę. Współbieżne dodanie może utworzyć chwilowy duplikat zgodnie z FR-20.
+`normalizeName(name)` jest deterministyczną normalizacją pierwszego etapu: trim → małe litery → zwinięte spacje → normalizacja Unicode → usunięte znaki diakrytyczne i ł → usunięcie emoji/dekoracji bez usuwania znaczących słów. Wartość jest obliczana lokalnie, a nie zapisywana jako klucz unikalności. W drugim etapie lokalny mechanizm podobieństwa może wskazać dodatkową informację, np. `masło jeśli na promocji`, ale nie zastępuje decyzji użytkownika. Współbieżne dodanie może utworzyć chwilowy duplikat zgodnie z FR-20.
 
 ### Domyślne kategorie
 
@@ -290,6 +326,7 @@ Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Konserwy i pr
 - **Menu (⋮):** Nowy miesiąc, Kategorie, Eksport/Import, Konto i udostępnianie.
 - Mobile-first, min. cele dotykowe 44 px, jasny/ciemny motyw, polski interfejs.
 - Formularz tworzenia i edycji używa jednego `ProductFormModal`, z zachowaniem opisanych wcześniej zasad klawiatury, przewijania i zapisu.
+- Formularz używa walidacji polowej zgodnie z FR-22: błąd nazwy i ilości nie jest ograniczony do jednego komunikatu u dołu modala i jest widoczny obok pola także przy otwartej klawiaturze.
 
 ### Wymagania UI mobile-first
 
@@ -338,7 +375,7 @@ Warzywa i owoce, Pieczywo, Nabiał, Mięso i ryby, Produkty suche, Konserwy i pr
 
 - Zbyt luźne Rules → testy emulatorowe i domyślne deny.
 - Cache Firestore może przechowywać dane lokalnie po wylogowaniu → cache nie jest granicą bezpieczeństwa; wymagane bezpieczne przełączanie i testy zmiany konta.
-- Zegar urządzenia może być błędny → preferować serwerowe znaczniki czasu; LWW ma ograniczenia przy pracy offline.
+- Zegar urządzenia i kolejka SDK mogą być niepewne → preferować serwerowe znaczniki czasu dla metadanych i atomową rewizję produktu dla ochrony przed stale write offline.
 - Częściowa migracja → idempotencja, checkpointy, zachowanie Dexie.
 - Duplikaty offline → chwilowe duplikaty są akceptowane; scalenie proponuje aplikacja.
 - Limit 500 zapisów w batchu → dzielenie operacji i testy graniczne.

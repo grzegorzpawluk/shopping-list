@@ -139,6 +139,56 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
   - Agregować metadane istniejących listenerów; nie dodawać listenerów/pollingu i nie uznawać `navigator.onLine` ani `fromCache` za dowód braku połączenia.
   - Testy: lokalny tryb, oba snapshoty, cache, pending writes w obu kolekcjach, powrót do potwierdzenia, zmiana auth/repozytorium i cleanup. Ręcznie sprawdzić dwa urządzenia oraz pracę offline i po ponownym połączeniu. Do czasu dostępności wiarygodnego sygnału Firestore stan offline pozostaje niepotwierdzonym stanem synchronizacji; nie pokazywać czerwonego „Brak połączenia” na podstawie domysłów.
 
+## Faza 6 — Konflikty, duplikaty i walidacja
+
+Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od T-45 i T-46.
+
+- [ ] **T-43** Ulepszona detekcja duplikatów produktu:
+  - Zaimplementować dwustopniową detekcję: deterministyczną normalizację nazwy (trim, spacje, Unicode, diakrytyki, emoji/dekoracje) oraz lokalną, tanią podobieństwo nazw.
+  - Nie traktować podobieństwa jako rozstrzygnięcia ani automatycznie usuwać dodatkowych informacji.
+  - Zachować oryginalną nazwę i zawsze proponować wybór „użyj istniejącego” albo „dodaj osobno”.
+  - Uwzględnić offline, dokładne dopasowanie po normalizacji, podobne nazwy (`masło jeśli na promocji`) i brak fałszywego dopasowania dla różnych produktów.
+  - Rozszerzyć logikę i testy istniejącego `normalizeName`/`findDuplicate`; nie zmieniać modelu danych ani konkurencyjnych zapisów tworzenia.
+  - FR-1a, FR-20.
+
+- [ ] **T-44** Ulepszona inline validation formularza produktu:
+  - Przejrzeć i rozszerzyć wspólne `ProductFormModal` oraz wszystkie związane formularze tworzenia i edycji, bez równoległej implementacji walidacji.
+  - Puste pola nazwy i niepoprawną ilość oznaczać czerwonym borderem i krótkim komunikatem bezpośrednio pod polem.
+  - Dla nazwy użyć `Podaj nazwę produktu.`, dla ilości `Podaj prawidłową ilość.`
+  - Pokazywać wiele błędów jednocześnie, ustawiać `aria-invalid` i `aria-describedby`, czyścić/aktualizować błąd przy korekcie pola.
+  - Dopracować spacing i przewijanie przy otwartej klawiaturze, zachowując stały footer i bez ukrywania błędów.
+  - Testy wielokrotnych błędów, korekty pól, dostępności i zachowania valid save.
+  - FR-18, FR-22.
+
+- [ ] **T-45** Kontrola rewizji i wykrywanie konfliktów edycji produktu:
+  - Zaprojektować i zaimplementować rewizję kompletnego dokumentu produktu oraz bazową rewizję przechwyconą przy rozpoczęciu edycji.
+  - Każdy konkurencyjny zapis tego samego produktu — nawet różnych pól — musi być atomowo porównany z serwerową wersją i utworzyć konflikt przy `revision` mismatch.
+  - Użyć Firestore transaction lub równoważnego atomowego mechanizmu; zwykłe porównanie po stronie klienta i następny ordinary write jest niedozwolone.
+  - Zwiększać rewizję tylko po zaakceptowanym atomowym zapisie i chronić stale write przed zastąpieniem nowszej wersji.
+  - Zaplanować kompatybilność istniejących dokumentów bez rewizji, migrację/reseed wersji i relację tworzenia, edycji, usuwania oraz aktualnych API repozytorium.
+  - Uwzględnić Security Rules i zachować lokalny repozytorium Dexie bez dual-write.
+  - Nie implementować UI konfliktu ani trwałego outboxu w tym zadaniu.
+  - FR-19, FR-20.
+
+- [ ] **T-46** Offline pending changes i konfliktowo-bezpieczna synchronizacja:
+  - Zależy od T-45.
+  - Zaprojektować trwałą kolejkę/outbox Dexie/IndexedDB, jeśli audyt SDK potwierdzi, że SDK offline nie gwarantuje wymaganej kontroli rewizji po reload i reconnect.
+  - Rejestrować bazową rewizję, zamierzone zmiany produktu, kolejność, status i identyfikator operacji; zapewnić retry bez powtórzenia skutków.
+  - Zachować lokalną i serwerową wersję po konflikcie; nie odrzucać ich automatycznie.
+  - Obsłużyć reload, wiele edycji tego samego produktu, partial failure, zmianę logout/account/household i izolację danych.
+  - Nie dopuścić, aby stale pending edit ominął atomową rewalidację rewizji ani dual-write.
+  - Testy offline, reconnect, reload, retry, account switch i multiple pending edits.
+  - FR-16, FR-16a, FR-19.
+
+- [ ] **T-47** UI rozwiązywania konfliktów produktu:
+  - Zależy od T-45 i T-46.
+  - Pokazywać czytelną informację o konflikcie, aktualną wersję serwerową, oczekującą wersję użytkownika i różnice pól.
+  - Oferować „Keep current server version”, „Apply my version” oraz ręczne połączenie wartości.
+  - Każdy zapis ponownie sprawdza najnowszą rewizję atomowo i nigdy nie usuwa pending/local bez jawnej decyzji.
+  - Obsłużyć wiele konfliktów czytelnie na telefonie i nie blokować niezwiązanych operacji.
+  - Nie ujawniać surowych błędów Firebase; użyć spójnego mobile UI.
+  - FR-23.
+
 ## Faza 5 — Utrzymanie
 
 - [ ] **T-40** Cykliczny backup JSON (przypomnienie raz w miesiącu przy resecie).
@@ -151,4 +201,6 @@ Oznaczaj `[x]` wyłącznie po spełnieniu Definition of Done z `docs/spec.md`, p
 - T-32 jest otwarte: ręczne utworzenie dokumentów gospodarstwa w Firebase Console nie realizuje ekranów ani przepływów aplikacji.
 - T-34 nie może być uznane za ukończone samym dodaniem klasy repozytorium; wymagane jest działające realtime w hookach.
 - T-34b jest osobnym zadaniem, aby decyzje LWW i scalania duplikatów miały własne testy.
+- T-34b opisuje bieżącą implementację częściowych zapisów i LWW. Nie spełnia nowej docelowej decyzji o konflikcie każdej konkurencyjnej edycji tego samego produktu; T-45 zastępuje ten aspekt dla normalnych edycji.
+- T-43–T-47 są nowe zadania [ ]; ich kolejność jest T-43/T-44 niezależnie, następnie T-45, następnie T-46 i T-47.
 - T-35/T-35a muszą uwzględniać częściowe sukcesy i limit 500 zapisów na pojedynczy batch.

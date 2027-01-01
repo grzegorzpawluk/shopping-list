@@ -145,20 +145,24 @@ Aplikacja nie włącza trwałego cache IndexedDB: używa `getFirestore()` i nie 
 
 ### Częściowe aktualizacje i LWW
 
-Przy równoczesnych zmianach:
-- zmiany różnych pól jednego produktu powinny się zachować, np. `checked` z urządzenia A i `qty` z urządzenia B;
-- `updateItem` / `updateItems` zapisują tylko zmienione pola oraz `updatedAt: serverTimestamp()`;
-- dla tego samego pola wygrywa zapis ostatni w kolejności zatwierdzenia przez serwer;
-- kolejka danego klienta zachowuje kolejność offline, ale nie ma globalnego arbitra kolejności między urządzeniami;
-- pełny `upsertItem` pozostaje dla tworzenia i świadomych zapisów całego rekordu.
+Stan obecny T-34b używa częściowych zapisów i LWW dla tego samego pola. Jest to bieżący mechanizm, który zachowuje zmiany różnych pól przy zwykłych operacjach, ale nie spełnia nowej docelowej reguły.
 
-Nie dodawaj blokad edycji, systemu rewizji ani historii zmian, jeśli użytkownik i dokumentacja nie zatwierdzą takiej zmiany.
+Docelowy mechanizm T-45 traktuje każdą konkurencyjną edycję tego samego produktu jako konflikt, nawet gdy użytkownicy zmienili inne pola:
+- edycja przechwytuje bazową rewizję produktu;
+- atomowy zapis po stronie serwera porównuje oczekiwaną i bieżącą rewizję;
+- stale write nie może zastąpić nowszej wersji;
+- zmiany nie są automatycznie scalane po polach;
+- przyjęta rewizja jest zwiększana atomowo dla zaakceptowanego zapisu.
+
+Stare częściowe `updateItem` / `updateItems` nie wystarczają same w sobie. Mogą pozostać jako część implementacji tylko wtedy, gdy zapisy są objęte atomowym oczekiwaniem rewizji.
 
 ### Duplikaty
 
 - ID produktów są UUID, a nazwa nie jest unikalnym kluczem bazy.
 - Równoległe dodanie tej samej nazwy offline może utworzyć dwa dokumenty.
-- Po synchronizacji aplikacja wykrywa aktywne duplikaty przez istniejącą normalizację nazwy.
+- Po synchronizacji aplikacja może wykrywać aktywne duplikaty w dwóch etapach: deterministycznej normalizacji nazwy oraz lokalnym podobieństwie nazw.
+- Normalizacja usuwa przypadki różnic bezpiecznie dla porównania, ale nie usuwa oryginalnej nazwy ani nie usuwa znaczących słów.
+- Wariant podobny, np. `masło` i `masło jeśli na promocji`, jest sugestią, a nie automatycznym połączeniem.
 - Aplikacja proponuje scalenie; nie scala automatycznie w tle.
 - Przy propozycji synchronizacyjnej jako zachowywany rekord wybierany jest najstarszy według `createdAt` (przy remisie według ID); interfejs pokazuje ten wybór. Po potwierdzeniu jego ID zostaje zachowane, a drugi dokument jest soft-deleted. `mergeItems` ponownie sprawdza duplikaty w transakcji i aktualizuje tylko ilość, stan `checked` oraz metadane; ilości są przeliczane przez `mergeQty`, a niewspółmierne jednostki nie są sumowane.
 
