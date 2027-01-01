@@ -111,6 +111,7 @@ Aplikację można zainstalować jako PWA z ikonami 192×192, 512×512 i maskable
 - Niezalogowany użytkownik zawsze działa na `DexieRepository`, bez wymogu połączenia z Firebase.
 - Zalogowany użytkownik przechodzi do `FirestoreRepository` dopiero po potwierdzeniu `email_verified`, dokładnego dopasowania adresu do allowlisty oraz członkostwa w gospodarstwie.
 - Konto spoza allowlisty lub z niezweryfikowanym e-mailem nie uruchamia repozytorium Firestore i nie uzyskuje dostępu do danych gospodarstwa. Aplikacja wyświetla czytelny komunikat i kończy sesję zgodnie z przyjętym przepływem bezpieczeństwa.
+- Brak dokumentu użytkownika, nieprawidłowe `householdId`, brak członkostwa lub `permission-denied` oznaczają odmowę dostępu. Błąd sieciowy, `unavailable` i inne błędy techniczne weryfikacji nie wylogowują użytkownika; do czasu potwierdzenia uprawnień pozostaje aktywny tryb lokalny.
 - Allowlista jest przechowywana w Firestore w `config/access.allowedEmails` i egzekwowana przez Security Rules. Klient nie odczytuje bezpośrednio tego dokumentu, jeśli reguły odmawiają takiego odczytu. Nie używa się `VITE_FIREBASE_ALLOWED_EMAIL_1/2` ani innych frontendowych sekretów/duplikatów allowlisty.
 - Samo pozytywne zalogowanie Google nie wystarcza do aktywacji repozytorium współdzielonego.
 

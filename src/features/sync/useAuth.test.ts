@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { strings } from '../../lib/strings'
 
 type TestUser = {
@@ -8,6 +8,10 @@ type TestUser = {
   uid: string
 }
 type AuthStateListener = (user: TestUser | null) => void
+type TestSnapshot = {
+  exists: () => boolean
+  data: () => { householdId?: unknown }
+}
 
 const authMocks = vi.hoisted(() => {
   let listener: AuthStateListener | undefined
@@ -21,13 +25,17 @@ const authMocks = vi.hoisted(() => {
     doc: vi.fn((...segments: unknown[]) => ({
       path: segments.slice(1).join('/'),
     })),
-    getDoc: vi.fn(async (reference: { path: string }) => ({
-      exists: () => true,
-      data: () =>
-        reference.path.endsWith('/members/owner-uid')
-          ? {}
-          : { householdId: 'household-1' },
-    })),
+    getDoc: vi.fn(
+      async (
+        reference: { path: string },
+      ): Promise<TestSnapshot> => ({
+        exists: () => true,
+        data: () =>
+          reference.path.startsWith('users/')
+            ? { householdId: 'household-1' }
+            : {},
+      }),
+    ),
     onAuthStateChanged: vi.fn(
       (_auth: unknown, nextListener: AuthStateListener) => {
         listener = nextListener
@@ -78,21 +86,37 @@ function configureFirebase(): void {
   for (const [index, name] of firebaseEnvironmentNames.entries()) {
     vi.stubEnv(name, `test-value-${index}`)
   }
-  vi.stubEnv('VITE_FIREBASE_ALLOWED_EMAIL_1', 'owner@example.test')
-  vi.stubEnv('VITE_FIREBASE_ALLOWED_EMAIL_2', 'partner@example.test')
+}
+
+function createUser(uid = 'owner-uid'): TestUser {
+  return {
+    email: `${uid}@example.test`,
+    emailVerified: true,
+    uid,
+  }
+}
+
+function snapshot(
+  exists: boolean,
+  householdId?: unknown,
+): TestSnapshot {
+  return {
+    exists: () => exists,
+    data: () => ({ householdId }),
+  }
 }
 
 beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
   authMocks.clearAuthStateListener()
-  for (const name of [
-    ...firebaseEnvironmentNames,
-    'VITE_FIREBASE_ALLOWED_EMAIL_1',
-    'VITE_FIREBASE_ALLOWED_EMAIL_2',
-  ]) {
+  for (const name of firebaseEnvironmentNames) {
     vi.stubEnv(name, '')
   }
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 describe('useAuth', () => {
@@ -130,7 +154,7 @@ describe('useAuth', () => {
     expect(authMocks.getFirestore).toHaveBeenCalledOnce()
   })
 
-  it('accepts a verified allowlisted user from the Firebase auth state', async () => {
+  it('accepts a verified member only after both documents are confirmed', async () => {
     configureFirebase()
     const { useAuth } = await import('./useAuth')
     const { result } = renderHook(() => useAuth())
@@ -138,92 +162,227 @@ describe('useAuth', () => {
       expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
     )
 
-    act(() => {
-      authMocks.emitAuthState({
-        email: 'owner@example.test',
-        emailVerified: true,
-        uid: 'owner-uid',
-      })
-    })
+    act(() => authMocks.emitAuthState(createUser()))
 
     await waitFor(() => {
       expect(result.current.status).toBe('authenticated')
-      expect(result.current.user?.email).toBe('owner@example.test')
+      expect(result.current.user?.email).toBe('owner-uid@example.test')
       expect(result.current.user?.uid).toBe('owner-uid')
       expect(result.current.user?.householdId).toBe('household-1')
     })
+    expect(authMocks.getDoc).toHaveBeenCalledTimes(2)
+    expect(authMocks.signOut).not.toHaveBeenCalled()
   })
 
-  it.skip('does not accept an account until both allowlist entries are configured', async () => {
+  it('reports a missing user document as a definite access denial', async () => {
     configureFirebase()
-    vi.stubEnv('VITE_FIREBASE_ALLOWED_EMAIL_1', '')
-    vi.stubEnv('VITE_FIREBASE_ALLOWED_EMAIL_2', '')
-    vi.resetModules()
+    authMocks.getDoc.mockResolvedValueOnce(snapshot(false))
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { useAuth } = await import('./useAuth')
     const { result } = renderHook(() => useAuth())
     await waitFor(() =>
       expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
     )
 
-    act(() => {
-      authMocks.emitAuthState({
-        email: 'owner@example.test',
-        emailVerified: true,
-        uid: 'owner-uid',
-      })
-    })
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('local')
-      expect(result.current.error).toBe(strings.authAllowlistNotConfigured)
-      expect(authMocks.signOut).toHaveBeenCalledOnce()
-    })
-  })
-
-  it('signs out an unverified account and keeps it in local mode', async () => {
-    configureFirebase()
-    const { useAuth } = await import('./useAuth')
-    const { result } = renderHook(() => useAuth())
-    await waitFor(() =>
-      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
-    )
-
-    act(() => {
-      authMocks.emitAuthState({
-        email: 'owner@example.test',
-        emailVerified: false,
-        uid: 'owner-uid',
-      })
-    })
-
-    await waitFor(() => {
-      expect(result.current.status).toBe('local')
-      expect(result.current.error).toBe(strings.authEmailNotVerified)
-      expect(authMocks.signOut).toHaveBeenCalledOnce()
-    })
-  })
-
-  it.skip('signs out an account outside the allowlist', async () => {
-    configureFirebase()
-    const { useAuth } = await import('./useAuth')
-    const { result } = renderHook(() => useAuth())
-    await waitFor(() =>
-      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
-    )
-
-    act(() => {
-      authMocks.emitAuthState({
-        email: 'other@example.test',
-        emailVerified: true,
-        uid: 'other-uid',
-      })
-    })
+    act(() => authMocks.emitAuthState(createUser()))
 
     await waitFor(() => {
       expect(result.current.status).toBe('local')
       expect(result.current.error).toBe(strings.authNotAllowed)
       expect(authMocks.signOut).toHaveBeenCalledOnce()
     })
+    expect(diagnostic).toHaveBeenCalledWith(
+      'Firebase authentication/access verification failed',
+      expect.objectContaining({
+        stage: 'user-document',
+        code: 'user-document-missing',
+        category: 'access-denied',
+      }),
+    )
+  })
+
+  it('rejects a malformed householdId before reading membership', async () => {
+    configureFirebase()
+    authMocks.getDoc.mockResolvedValueOnce(snapshot(true, 'invalid/id'))
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+
+    act(() => authMocks.emitAuthState(createUser()))
+
+    await waitFor(() => {
+      expect(result.current.error).toBe(strings.authNotAllowed)
+      expect(authMocks.signOut).toHaveBeenCalledOnce()
+    })
+    expect(authMocks.getDoc).toHaveBeenCalledOnce()
+    expect(diagnostic).toHaveBeenCalledWith(
+      'Firebase authentication/access verification failed',
+      expect.objectContaining({
+        stage: 'household-id',
+        code: 'invalid-household-id',
+      }),
+    )
+  })
+
+  it('reports a missing membership separately from a missing user document', async () => {
+    configureFirebase()
+    authMocks.getDoc
+      .mockResolvedValueOnce(snapshot(true, 'household-1'))
+      .mockResolvedValueOnce(snapshot(false))
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+
+    act(() => authMocks.emitAuthState(createUser()))
+
+    await waitFor(() => expect(authMocks.signOut).toHaveBeenCalledOnce())
+    expect(result.current.error).toBe(strings.authNotAllowed)
+    expect(diagnostic).toHaveBeenCalledWith(
+      'Firebase authentication/access verification failed',
+      expect.objectContaining({
+        stage: 'membership',
+        code: 'membership-missing',
+      }),
+    )
+  })
+
+  it('treats a Rules permission denial as access denied and logs its code and stage', async () => {
+    configureFirebase()
+    authMocks.getDoc.mockRejectedValueOnce({ code: 'permission-denied' })
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+
+    act(() => authMocks.emitAuthState(createUser()))
+
+    await waitFor(() => {
+      expect(result.current.error).toBe(strings.authNotAllowed)
+      expect(authMocks.signOut).toHaveBeenCalledOnce()
+    })
+    expect(diagnostic).toHaveBeenCalledWith(
+      'Firebase authentication/access verification failed',
+      expect.objectContaining({
+        stage: 'user-document',
+        code: 'permission-denied',
+        category: 'firestore-error',
+      }),
+    )
+  })
+
+  it.each(['unavailable', 'deadline-exceeded'])(
+    'keeps the Firebase session on Firestore %s',
+    async (code) => {
+      configureFirebase()
+      authMocks.getDoc.mockRejectedValueOnce({ code })
+      const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { useAuth } = await import('./useAuth')
+      const { result } = renderHook(() => useAuth())
+      await waitFor(() =>
+        expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+      )
+
+      act(() => authMocks.emitAuthState(createUser()))
+
+      await waitFor(() =>
+        expect(result.current.error).toBe(strings.authVerificationUnavailable),
+      )
+      expect(result.current.status).toBe('local')
+      expect(authMocks.signOut).not.toHaveBeenCalled()
+      expect(diagnostic).toHaveBeenCalledWith(
+        'Firebase authentication/access verification failed',
+        expect.objectContaining({
+          stage: 'user-document',
+          code,
+          category: 'firestore-error',
+        }),
+      )
+    },
+  )
+
+  it('keeps the account local without signing out for an unexpected Firestore error', async () => {
+    configureFirebase()
+    authMocks.getDoc.mockRejectedValueOnce({ code: 'internal' })
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+
+    act(() => authMocks.emitAuthState(createUser()))
+
+    await waitFor(() =>
+      expect(result.current.error).toBe(strings.authVerificationFailed),
+    )
+    expect(result.current.status).toBe('local')
+    expect(authMocks.signOut).not.toHaveBeenCalled()
+  })
+
+  it('does not apply an older access result after the auth user changes', async () => {
+    configureFirebase()
+    let resolveFirstRead!: (value: TestSnapshot) => void
+    authMocks.getDoc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirstRead = resolve
+        }),
+    )
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+
+    act(() => authMocks.emitAuthState(createUser('first')))
+    await waitFor(() => expect(authMocks.getDoc).toHaveBeenCalledOnce())
+    act(() => authMocks.emitAuthState(createUser('second')))
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('authenticated')
+      expect(result.current.user?.uid).toBe('second')
+    })
+    await act(async () => {
+      resolveFirstRead(snapshot(true, 'household-old'))
+    })
+
+    expect(result.current.user?.uid).toBe('second')
+    expect(authMocks.getDoc).toHaveBeenCalledTimes(3)
+  })
+
+  it('cancels a pending access check when sign-out starts', async () => {
+    configureFirebase()
+    let resolveUserRead!: (value: TestSnapshot) => void
+    authMocks.getDoc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveUserRead = resolve
+        }),
+    )
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+
+    act(() => authMocks.emitAuthState(createUser()))
+    await waitFor(() => expect(authMocks.getDoc).toHaveBeenCalledOnce())
+    await act(async () => {
+      expect(await result.current.signOut()).toBe(true)
+    })
+    await act(async () => {
+      resolveUserRead(snapshot(true, 'household-1'))
+    })
+
+    expect(result.current.status).toBe('local')
+    expect(authMocks.getDoc).toHaveBeenCalledOnce()
   })
 
   it('reports an offline sign-in failure without changing the local mode', async () => {
@@ -231,14 +390,13 @@ describe('useAuth', () => {
     authMocks.signInWithPopup.mockRejectedValue({
       code: 'auth/network-request-failed',
     })
+    const diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { useAuth } = await import('./useAuth')
     const { result } = renderHook(() => useAuth())
     await waitFor(() =>
       expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
     )
-    act(() => {
-      authMocks.emitAuthState(null)
-    })
+    act(() => authMocks.emitAuthState(null))
 
     await act(async () => {
       await result.current.signInWithGoogle()
@@ -246,6 +404,10 @@ describe('useAuth', () => {
 
     expect(result.current.status).toBe('local')
     expect(result.current.error).toBe(strings.authNetworkError)
+    expect(diagnostic).toHaveBeenCalledWith(
+      'Firebase authentication/access verification failed',
+      { stage: 'auth.sign-in', code: 'auth/network-request-failed' },
+    )
   })
 
   it('keeps the account visible and reports a failed sign-out', async () => {
@@ -258,13 +420,7 @@ describe('useAuth', () => {
     await waitFor(() =>
       expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
     )
-    act(() => {
-      authMocks.emitAuthState({
-        email: 'owner@example.test',
-        emailVerified: true,
-        uid: 'owner-uid',
-      })
-    })
+    act(() => authMocks.emitAuthState(createUser()))
     await waitFor(() => expect(result.current.status).toBe('authenticated'))
 
     let signedOut: boolean | undefined

@@ -13,17 +13,48 @@ export type AuthState =
   | { status: 'loading' | 'local'; user: null }
   | { status: 'authenticated'; user: AuthenticatedUser }
 
+type VerificationStage =
+  | 'firestore-import'
+  | 'firestore-initialize'
+  | 'user-document'
+  | 'household-id'
+  | 'membership'
+
+type VerificationResult =
+  | { allowed: true; householdId: string }
+  | {
+      allowed: false
+      kind: 'access-denied' | 'firestore-error'
+      stage: VerificationStage
+      code: string
+    }
+
+function getErrorCode(error: unknown): string {
+  return typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+    ? error.code
+    : 'unknown'
+}
+
+function logFirebaseDiagnostic(
+  stage: string,
+  code: string,
+  category?: string,
+): void {
+  console.error('Firebase authentication/access verification failed', {
+    stage,
+    code,
+    ...(category ? { category } : {}),
+  })
+}
+
 function getAuthErrorMessage(
   error: unknown,
   fallback: string = strings.authFailed,
 ): string {
-  const code =
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-      ? error.code
-      : undefined
+  const code = getErrorCode(error)
 
   switch (code) {
     case 'auth/network-request-failed':
@@ -57,6 +88,100 @@ function getAccessError(user: User): string | null {
   return null
 }
 
+async function verifyHouseholdAccess(
+  user: User,
+  isCurrent: () => boolean,
+): Promise<VerificationResult | { kind: 'stale' }> {
+  let stage: VerificationStage = 'firestore-import'
+
+  try {
+    const [firebaseServices, firestore] = await Promise.all([
+      import('../../data/firebase'),
+      import('firebase/firestore'),
+    ])
+    if (!isCurrent()) {
+      return { kind: 'stale' }
+    }
+
+    stage = 'firestore-initialize'
+    const db = await firebaseServices.getFirebaseFirestore()
+    if (!isCurrent()) {
+      return { kind: 'stale' }
+    }
+
+    stage = 'user-document'
+    const userSnapshot = await firestore.getDoc(
+      firestore.doc(db, 'users', user.uid),
+    )
+    if (!isCurrent()) {
+      return { kind: 'stale' }
+    }
+
+    if (!userSnapshot.exists()) {
+      return {
+        allowed: false,
+        kind: 'access-denied',
+        stage,
+        code: 'user-document-missing',
+      }
+    }
+
+    stage = 'household-id'
+    const householdId: unknown = userSnapshot.data().householdId
+    if (
+      typeof householdId !== 'string' ||
+      householdId.length === 0 ||
+      householdId.trim() !== householdId ||
+      householdId.includes('/')
+    ) {
+      return {
+        allowed: false,
+        kind: 'access-denied',
+        stage,
+        code: 'invalid-household-id',
+      }
+    }
+
+    stage = 'membership'
+    const memberSnapshot = await firestore.getDoc(
+      firestore.doc(db, 'households', householdId, 'members', user.uid),
+    )
+    if (!isCurrent()) {
+      return { kind: 'stale' }
+    }
+
+    if (!memberSnapshot.exists()) {
+      return {
+        allowed: false,
+        kind: 'access-denied',
+        stage,
+        code: 'membership-missing',
+      }
+    }
+
+    return { allowed: true, householdId }
+  } catch (error: unknown) {
+    if (!isCurrent()) {
+      return { kind: 'stale' }
+    }
+    return {
+      allowed: false,
+      kind: 'firestore-error',
+      stage,
+      code: getErrorCode(error),
+    }
+  }
+}
+
+function isTemporaryFirestoreFailure(code: string): boolean {
+  return [
+    'unavailable',
+    'deadline-exceeded',
+    'network-request-failed',
+    'cancelled',
+  ].includes(code)
+}
+
 export function useAuth() {
   const [authState, setAuthState] = useState<AuthState>(() => ({
     status: isFirebaseConfigured() ? 'loading' : 'local',
@@ -77,93 +202,109 @@ export function useAuth() {
 
     void Promise.all([import('../../data/firebase'), import('firebase/auth')])
       .then(([{ getFirebaseServices }, firebaseAuth]) => {
-        if (active) {
-          const { auth } = getFirebaseServices()
-          authRef.current = auth
-          unsubscribe = firebaseAuth.onAuthStateChanged(auth, (user) => {
-            const changeVersion = ++authChangeVersion.current
+        if (!active) {
+          return
+        }
 
-            if (!user) {
-              setAuthState({ status: 'local', user: null })
+        const { auth } = getFirebaseServices()
+        authRef.current = auth
+        unsubscribe = firebaseAuth.onAuthStateChanged(auth, (user) => {
+          const changeVersion = ++authChangeVersion.current
+          const isCurrent = () =>
+            active && authChangeVersion.current === changeVersion
+
+          if (!user) {
+            setAuthState({ status: 'local', user: null })
+            setError(null)
+            return
+          }
+
+          setAuthState({ status: 'loading', user: null })
+          setError(null)
+          const accessError = getAccessError(user)
+          if (accessError || user.email === null) {
+            const message = accessError ?? strings.authNotAllowed
+            setAuthState({ status: 'local', user: null })
+            setError(message)
+            void (async () => {
+              try {
+                await firebaseAuth.signOut(auth)
+              } catch (signOutError: unknown) {
+                if (isCurrent()) {
+                  logFirebaseDiagnostic(
+                    'auth.automatic-sign-out',
+                    getErrorCode(signOutError),
+                  )
+                  setError(strings.authAutomaticSignOutFailed)
+                }
+              }
+            })()
+            return
+          }
+
+          void (async () => {
+            const verification = await verifyHouseholdAccess(user, isCurrent)
+            if (
+              ('kind' in verification && verification.kind === 'stale') ||
+              !isCurrent()
+            ) {
               return
             }
 
-            setAuthState({ status: 'loading', user: null })
-            const accessError = getAccessError(user)
-            if (accessError || user.email === null) {
-              setAuthState({ status: 'local', user: null })
-              setError(accessError ?? strings.authNotAllowed)
-              void firebaseAuth.signOut(auth).catch(() => {
-                if (active && authChangeVersion.current === changeVersion) {
-                  setError(strings.authAutomaticSignOutFailed)
-                }
+            if (verification.allowed) {
+              setError(null)
+              setAuthState({
+                status: 'authenticated',
+                user: {
+                  email: user.email!,
+                  uid: user.uid,
+                  householdId: verification.householdId,
+                },
               })
               return
             }
 
-            void Promise.all([
-              import('../../data/firebase'),
-              import('firebase/firestore'),
-            ]).then(async ([firebaseServices, firestore]) => {
-              if (!active || authChangeVersion.current !== changeVersion) {
-                return
-              }
+            logFirebaseDiagnostic(
+              verification.stage,
+              verification.code,
+              verification.kind,
+            )
 
+            if (
+              verification.kind === 'access-denied' ||
+              verification.code === 'permission-denied'
+            ) {
+              setAuthState({ status: 'local', user: null })
+              setError(strings.authNotAllowed)
               try {
-                const db = await firebaseServices.getFirebaseFirestore()
-                const userSnapshot = await firestore.getDoc(
-                  firestore.doc(db, 'users', user.uid),
-                )
-                if (!userSnapshot.exists()) {
-                  throw new Error('Authenticated user has no household.')
-                }
-
-                const householdId = userSnapshot.data().householdId
-                if (typeof householdId !== 'string' || householdId.length === 0) {
-                  throw new Error('Authenticated user has no household.')
-                }
-
-                const memberSnapshot = await firestore.getDoc(
-                  firestore.doc(
-                    db,
-                    'households',
-                    householdId,
-                    'members',
-                    user.uid,
-                  ),
-                )
-                if (!memberSnapshot.exists()) {
-                  throw new Error('Authenticated user is not a household member.')
-                }
-
-                if (active && authChangeVersion.current === changeVersion) {
-                  setError(null)
-                  setAuthState({
-                    status: 'authenticated',
-                    user: {
-                      email: user.email!,
-                      uid: user.uid,
-                      householdId,
-                    },
-                  })
-                }
-              } catch {
-                if (active && authChangeVersion.current === changeVersion) {
-                  setAuthState({ status: 'local', user: null })
-                  setError(strings.authNotAllowed)
-                  void firebaseAuth.signOut(auth).catch(() => {
-                    if (active && authChangeVersion.current === changeVersion) {
-                      setError(strings.authAutomaticSignOutFailed)
-                    }
-                  })
+                await firebaseAuth.signOut(auth)
+              } catch (signOutError: unknown) {
+                if (isCurrent()) {
+                  logFirebaseDiagnostic(
+                    'auth.automatic-sign-out',
+                    getErrorCode(signOutError),
+                  )
+                  setError(strings.authAutomaticSignOutFailed)
                 }
               }
-            })
-          })
-        }
+              return
+            }
+
+            setAuthState({ status: 'local', user: null })
+            setError(
+              isTemporaryFirestoreFailure(verification.code)
+                ? strings.authVerificationUnavailable
+                : strings.authVerificationFailed,
+            )
+          })()
+        })
       })
       .catch((firebaseError: unknown) => {
         if (active) {
+          logFirebaseDiagnostic(
+            'auth.initialize',
+            getErrorCode(firebaseError),
+          )
           setAuthState({ status: 'local', user: null })
           setError(getAuthErrorMessage(firebaseError))
         }
@@ -196,6 +337,7 @@ export function useAuth() {
       authRef.current = auth
       await signInWithPopup(auth, new GoogleAuthProvider())
     } catch (signInError: unknown) {
+      logFirebaseDiagnostic('auth.sign-in', getErrorCode(signInError))
       setError(getAuthErrorMessage(signInError))
     } finally {
       setIsBusy(false)
@@ -205,6 +347,7 @@ export function useAuth() {
   const signOut = useCallback(async (): Promise<boolean> => {
     setError(null)
     setIsBusy(true)
+    authChangeVersion.current += 1
 
     try {
       const authModule = await import('firebase/auth')
@@ -215,6 +358,10 @@ export function useAuth() {
       setAuthState({ status: 'local', user: null })
       return true
     } catch (signOutError: unknown) {
+      logFirebaseDiagnostic(
+        'auth.sign-out',
+        getErrorCode(signOutError),
+      )
       setError(getAuthErrorMessage(signOutError, strings.authSignOutFailed))
       return false
     } finally {

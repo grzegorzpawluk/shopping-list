@@ -83,9 +83,11 @@ export const strings = {
     'Okno logowania Google zostało zamknięte przed zakończeniem.',
   authEmailNotVerified:
     'Ten adres e-mail nie jest zweryfikowany. Zweryfikuj go i zaloguj się ponownie.',
-  authAllowlistNotConfigured:
-    'Uzupełnij VITE_FIREBASE_ALLOWED_EMAIL_1 i VITE_FIREBASE_ALLOWED_EMAIL_2 w pliku .env.local.',
   authNotAllowed: 'To konto nie ma dostępu do wspólnej listy.',
+  authVerificationUnavailable:
+    'Nie można teraz sprawdzić dostępu do wspólnej listy. Konto pozostaje zalogowane, ale lista działa lokalnie. Spróbuj ponownie później.',
+  authVerificationFailed:
+    'Nie udało się sprawdzić dostępu do wspólnej listy. Konto pozostaje zalogowane, ale lista działa lokalnie.',
   authAutomaticSignOutFailed:
     'Nie udało się automatycznie wylogować tego konta. Wspólna lista pozostaje niedostępna.',
   authFailed: 'Nie udało się zalogować. Spróbuj ponownie.',
