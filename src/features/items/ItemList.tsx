@@ -3,6 +3,7 @@ import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { Toast } from '../../components/Toast'
 import type { ItemChanges, ListRepository } from '../../data/repository'
+import type { PendingItemConflict } from '../../data/pendingItemOutbox'
 import type { Item } from '../../data/types'
 import { FirestoreRepository } from '../../data/firestoreRepository'
 import { findDuplicateGroups, mergeQty } from '../../lib/duplicates'
@@ -18,6 +19,7 @@ import { ImportExportDialog } from '../transfer/ImportExportDialog'
 import { useAuth } from '../sync/useAuth'
 import { useActiveRepository } from '../sync/useActiveRepository'
 import { DuplicateDialog } from './DuplicateDialog'
+import { ItemConflictDialog } from './ItemConflictDialog'
 import { ProductFormModal } from './ProductFormModal'
 import { useItems } from './hooks/useItems'
 
@@ -252,9 +254,17 @@ function ItemListContent({
     error: string
   } | null>(null)
   const [isMergingDuplicate, setIsMergingDuplicate] = useState(false)
+  const [itemConflicts, setItemConflicts] = useState<PendingItemConflict[]>([])
   const [deletionUndos, setDeletionUndos] = useState<DeletionUndoEntry[]>([])
   const [restoringDeletionIds, setRestoringDeletionIds] = useState<Set<string>>(
     () => new Set(),
+  )
+  useEffect(
+    () =>
+      activeRepository.subscribePendingItemConflicts((conflicts) =>
+        setItemConflicts(conflicts),
+      ),
+    [activeRepository],
   )
   const undoTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const signOutAbortController = useRef<AbortController | null>(null)
@@ -548,6 +558,38 @@ function ItemListContent({
       setActionError(getErrorMessage(error, strings.itemRestoreFailed))
       scheduleUndo(entry.items, entry.message)
     }
+  }
+
+  async function keepServerConflict(conflict: PendingItemConflict) {
+    await activeRepository.discardPendingItemConflict(conflict.operationId)
+  }
+
+  async function applyConflictVersion(
+    conflict: PendingItemConflict,
+    target: Item,
+  ) {
+    const serverItem = conflict.serverItem
+    const changes = changedItemFields(serverItem, target)
+    if (Object.keys(changes).length > 0) {
+      await actions.updateItem(
+        conflict.itemId,
+        changes,
+        serverItem.revision ?? 0,
+        serverItem,
+      )
+    }
+    await activeRepository.discardPendingItemConflict(conflict.operationId)
+  }
+
+  async function applyMineConflict(conflict: PendingItemConflict) {
+    await applyConflictVersion(conflict, conflict.intendedItem)
+  }
+
+  async function applyManualConflict(
+    conflict: PendingItemConflict,
+    manualItem: Item,
+  ) {
+    await applyConflictVersion(conflict, manualItem)
   }
 
   function dismissDuplicate(keepSeparate: boolean) {
@@ -1068,6 +1110,19 @@ function ItemListContent({
         <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
           {actionError}
         </p>
+      )}
+      {itemConflicts.length > 0 && (
+        <ItemConflictDialog
+          categories={categories}
+          conflicts={itemConflicts}
+          onApplyManual={(conflict, manualItem) =>
+            applyManualConflict(conflict, manualItem)
+          }
+          onApplyMine={(conflict) => applyMineConflict(conflict)}
+          onClose={() => undefined}
+          onKeepServer={(conflict) => keepServerConflict(conflict)}
+          open
+        />
       )}
       {duplicateCandidate && duplicateMergeResult && (
         <DuplicateDialog

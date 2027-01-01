@@ -1,4 +1,5 @@
 import type { ShoppingListDatabase } from './db'
+import Dexie from 'dexie'
 import type { ItemChanges } from './repository'
 import type { Item, PendingItemOperation } from './types'
 
@@ -116,6 +117,19 @@ export class PendingItemOutbox {
           ]
         : [],
     )
+  }
+
+  subscribeConflicts(
+    accountId: string,
+    householdId: string,
+    callback: (conflicts: PendingItemConflict[]) => void,
+  ): () => void {
+    const subscription = Dexie.liveQuery(() =>
+      this.getConflicts(accountId, householdId),
+    ).subscribe(callback, (error) => {
+      console.error('Failed to observe pending item conflicts', error)
+    })
+    return () => subscription.unsubscribe()
   }
 
   async markSucceeded(operationId: string): Promise<void> {

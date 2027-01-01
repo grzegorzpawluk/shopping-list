@@ -204,6 +204,24 @@ export const strings = {
   unknownCategory: 'Nieznana kategoria',
   unit: 'Jednostka',
   undo: 'Cofnij',
+  conflictTitle: 'Konflikt edycji produktu',
+  conflictDescription:
+    'Ten sam produkt został zmieniony po rozpoczęciu edycji. Wybierz, którą wersję zastosować.',
+  conflictServerVersion: 'Wersja serwerowa',
+  conflictPendingVersion: 'Twoja oczekująca wersja',
+  conflictDifferences: 'Różnice pól',
+  conflictKeepServer: 'Zachowaj wersję serwerową',
+  conflictApplyMine: 'Zastosuj swoją wersję',
+  conflictApplyManual: 'Zapisz ręcznie połączoną wersję',
+  conflictManualTitle: 'Ręczne połączenie',
+  conflictSaveFailed:
+    'Nie udało się zastosować decyzji. Sprawdź połączenie i spróbuj ponownie.',
+  conflictCount: (count: number) =>
+    count === 1 ? '1 konflikt' : `${count} konflikty`,
+  conflictNext: 'Następny konflikt',
+  conflictPrevious: 'Poprzedni konflikt',
+  checked: 'Kupione',
+  recurringShort: 'Stały',
 } as const
 
 export const unitOptions: ReadonlyArray<{ value: Unit; label: string }> = [

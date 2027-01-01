@@ -81,6 +81,9 @@ export interface ListRepository {
   ): Promise<void>
   updateItems(updates: ItemUpdate[]): Promise<void>
   getPendingItemConflicts(): Promise<PendingItemConflict[]>
+  subscribePendingItemConflicts(
+    callback: (conflicts: PendingItemConflict[]) => void,
+  ): () => void
   discardPendingItemConflict(operationId: string): Promise<void>
   mergeItems(keepId: string, removeId: string): Promise<void>
   softDeleteItem(

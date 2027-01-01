@@ -30,6 +30,7 @@ function createRepository() {
     updateItem: vi.fn(async () => undefined),
     updateItems: vi.fn(async () => undefined),
     getPendingItemConflicts: vi.fn(async () => []),
+    subscribePendingItemConflicts: vi.fn(() => () => undefined),
     discardPendingItemConflict: vi.fn(async () => undefined),
     mergeItems: vi.fn(async () => undefined),
     softDeleteItem: vi.fn(async () => undefined),

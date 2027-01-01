@@ -180,7 +180,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Testy offline, reconnect, reload, retry, account switch i multiple pending edits.
   - FR-16, FR-16a, FR-19.
 
-- [ ] **T-47** UI rozwiązywania konfliktów produktu:
+- [x] **T-47** UI rozwiązywania konfliktów produktu:
   - Zależy od T-45 i T-46.
   - Pokazywać czytelną informację o konflikcie, aktualną wersję serwerową, oczekującą wersję użytkownika i różnice pól.
   - Oferować „Keep current server version”, „Apply my version” oraz ręczne połączenie wartości.

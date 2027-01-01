@@ -117,6 +117,15 @@ export class DexieRepository implements ListRepository {
     void operationId
   }
 
+  subscribePendingItemConflicts(
+    callback: (
+      conflicts: import('./pendingItemOutbox').PendingItemConflict[],
+    ) => void,
+  ): () => void {
+    void callback
+    return () => undefined
+  }
+
   async mergeItems(keepId: string, removeId: string): Promise<void> {
     await this.ensureInitialized()
     await this.database.transaction('rw', this.database.items, async () => {

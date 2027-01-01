@@ -440,6 +440,18 @@ export class FirestoreRepository implements ListRepository {
     await this.outbox.discardConflict(operationId)
   }
 
+  subscribePendingItemConflicts(
+    callback: (
+      conflicts: import('./pendingItemOutbox').PendingItemConflict[],
+    ) => void,
+  ): () => void {
+    return this.outbox.subscribeConflicts(
+      this.accountId,
+      this.householdId,
+      callback,
+    )
+  }
+
   private getErrorCode(error: unknown): string | null {
     if (
       typeof error === 'object' &&
