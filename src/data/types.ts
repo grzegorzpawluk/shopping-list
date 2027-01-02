@@ -58,6 +58,22 @@ export interface Category {
   deletedAt: number | null
 }
 
+export interface SharedHouseholdSnapshot {
+  scope: string
+  accountId: string
+  householdId: string
+  lastConfirmedAt: number
+  stale: boolean
+}
+
+export interface SharedSnapshotItem extends Item {
+  scope: string
+}
+
+export interface SharedSnapshotCategory extends Category {
+  scope: string
+}
+
 export interface ExportFile {
   version: 1
   exportedAt: number

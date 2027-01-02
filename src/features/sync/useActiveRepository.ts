@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FirestoreRepository } from '../../data/firestoreRepository'
 import { listRepository } from '../../data/repositoryInstance'
 import type { ListRepository } from '../../data/repository'
 import type { AuthState } from './useAuth'
+import { SharedSnapshotRepository } from '../../data/sharedSnapshotRepository'
+import { database } from '../../data/db'
 
 function getErrorCode(error: unknown): string {
   return typeof error === 'object' &&
@@ -26,6 +28,20 @@ export function useActiveRepository(
     uid: string
     repository: ListRepository
   }>()
+
+  const pendingRepository = useMemo(() => {
+    if (
+      auth.status !== 'authorization-pending' ||
+      !auth.user.householdId
+    ) {
+      return undefined
+    }
+    return new SharedSnapshotRepository(
+      database,
+      auth.user.uid,
+      auth.user.householdId,
+    )
+  }, [auth])
 
   useEffect(() => {
     if (injectedRepository) {
@@ -63,6 +79,9 @@ export function useActiveRepository(
 
   if (injectedRepository) {
     return injectedRepository
+  }
+  if (auth.status === 'authorization-pending') {
+    return pendingRepository ?? listRepository
   }
   if (auth.status !== 'authenticated') {
     return listRepository

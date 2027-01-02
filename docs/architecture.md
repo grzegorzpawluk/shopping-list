@@ -245,7 +245,9 @@ Zawsze sprawdzaj rzeczywisty układ plików przed zmianą. Nie przenoś plików 
 - `useActiveRepository` nie tworzy Firestore przed potwierdzonym auth. Przy zmianie konta lub gospodarstwa stary repository nie jest zwracany po opóźnionym resolve inicjalizacji.
 - Hooki `useItems` i `useCategories` używają `useRepositoryQuery`, które czyści starą subskrypcję i inicjalizuje nowy repozytorium, więc nie pokazują danych poprzedniego household po poprawnej zmianie.
 - Wylogowanie nie kopiuje danych Firestore do Dexie i nie uruchamia migracji. Brak danych Firestore w osobnej cache IndexedDB aplikacji nie został potwierdzony jako problem utraty danych — lokalnie dostępne dane współdzielone zależą od SDK/cache i outboxa.
-- `FirestoreRepository` może emitować lokalne overrides i trwałe operacje outboxa. Nie ma jednak osobnego, rozstrzygniętego stanu `shared-offline` ani internet/network hintu w startupie auth.
+- `FirestoreRepository` może emitować lokalne overrides i trwałe operacje outboxa.
+- `sharedHouseholdSnapshots`, `sharedSnapshotItems` i `sharedSnapshotCategories` przechowują dedykowany snapshot gospodarstwa account/household w Dexie. Snapshot zapisuje serwerowo potwierdzone dane i nie jest osobną listą personalną.
+- `SharedSnapshotRepository` podczas `authorization-pending` rzutuje matching snapshot i household outbox bez inicjalizacji Firestore, listenerów lub transmisji.
 
 ### Firestore cache — stan obecny
 

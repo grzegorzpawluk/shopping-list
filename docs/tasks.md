@@ -248,7 +248,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Kryteria: offline start przywraca trwałą Firebase identity i matching snapshot; reconnect ponawia weryfikację bez odświeżania; authorized → remote shared; unauthorized → brak shared access; technical failure → authorization-pending ze snapshotem i lokalnym outboxem; stale async result nie może nadpisać account/household.
   - Testy: `useAuth`, `useActiveRepository`, `useRepositoryQuery`, race account/household, technical/unavailable, permission-denied i manualny restart PWA.
 
-- [ ] **T-52** Persistent shared snapshot gospodarstwa w Dexie:
+- [x] **T-52** Persistent shared snapshot gospodarstwa w Dexie:
   - Zależy od T-51 i od osobnego audytu/migracji schematu Dexie.
   - Dodać dedykowany account/household-scoped snapshot produktów i kategorii, oddzielony od personalnego `DexieRepository`.
   - Zapisywać snapshot wyłącznie po potwierdzonych serwerowych snapshotach Firestore i zachować `accountId`, `householdId`, `lastConfirmedAt` oraz stale status.

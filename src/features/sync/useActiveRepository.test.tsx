@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { listRepository } from '../../data/repositoryInstance'
 import { useActiveRepository } from './useActiveRepository'
 import type { AuthState } from './useAuth'
+import { SharedSnapshotRepository } from '../../data/sharedSnapshotRepository'
 
 const activeRepositoryMocks = vi.hoisted(() => ({
   getFirebaseFirestore: vi.fn(async () => ({ id: 'firestore' })),
@@ -42,7 +43,11 @@ describe('useActiveRepository', () => {
           : { status, user: null }
       const { result } = renderHook(() => useActiveRepository(auth))
 
-      expect(result.current).toBe(listRepository)
+      if (status === 'unauthorized') {
+        expect(result.current).toBe(listRepository)
+      } else {
+        expect(result.current).toBeInstanceOf(SharedSnapshotRepository)
+      }
       expect(activeRepositoryMocks.getFirebaseFirestore).not.toHaveBeenCalled()
     },
   )

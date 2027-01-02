@@ -12,7 +12,6 @@ import {
   waitForPendingWrites as waitForFirestoreWrites,
   type Firestore,
   type SnapshotMetadata,
-  type Unsubscribe,
   type DocumentData,
 } from 'firebase/firestore'
 import type {
@@ -26,6 +25,7 @@ import { ItemRevisionConflictError } from './repository'
 import type { Category, Item } from './types'
 import { database as shoppingDatabase, type ShoppingListDatabase } from './db'
 import { PendingItemOutbox } from './pendingItemOutbox'
+import { SharedSnapshotStore } from './sharedSnapshotStore'
 import { mergeQty } from '../lib/duplicates'
 import { normalizeName } from '../lib/normalize'
 
@@ -117,6 +117,8 @@ export class FirestoreRepository implements ListRepository {
   >()
   private readonly localItemOverrides = new Map<string, Item>()
   private serverItems: Item[] | undefined
+  private serverCategories: Category[] | undefined
+  private readonly snapshotStore: SharedSnapshotStore
   private outboxPending = false
   private outboxRetry?: Promise<void>
 
@@ -131,6 +133,7 @@ export class FirestoreRepository implements ListRepository {
     this.accountId = accountId
     this.database = database
     this.outbox = new PendingItemOutbox(database)
+    this.snapshotStore = new SharedSnapshotStore(database)
   }
 
   initialize(): Promise<void> {
@@ -189,6 +192,9 @@ export class FirestoreRepository implements ListRepository {
           itemFromFirestore(snapshotDoc.id, snapshotDoc.data()),
         )
         this.emitObservableItems()
+        if (snapshot.metadata.fromCache === false) {
+          this.persistConfirmedSnapshot()
+        }
       },
       (error) => {
         this.collectionSyncMetadata.items = undefined
@@ -206,12 +212,27 @@ export class FirestoreRepository implements ListRepository {
     callback: (categories: Category[]) => void,
     onError: RepositoryErrorHandler,
   ): () => void {
-    return this.subscribeCollection(
+    this.collectionSyncMetadata.categories = undefined
+    this.emitSyncStatus()
+    void this.initialize().catch(onError)
+    return onSnapshot(
       this.categoriesCollection(),
-      'categories',
-      (documentId, data) => categoryFromFirestore(documentId, data),
-      callback,
-      onError,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        this.updateCollectionSyncMetadata('categories', snapshot.metadata)
+        this.serverCategories = snapshot.docs.map((snapshotDoc) =>
+          categoryFromFirestore(snapshotDoc.id, snapshotDoc.data()),
+        )
+        callback(this.serverCategories)
+        if (snapshot.metadata.fromCache === false) {
+          this.persistConfirmedSnapshot()
+        }
+      },
+      (error) => {
+        this.collectionSyncMetadata.categories = undefined
+        this.emitSyncStatus()
+        onError(error)
+      },
     )
   }
 
@@ -219,14 +240,12 @@ export class FirestoreRepository implements ListRepository {
     return this.trackPendingOperation(async () => {
       await this.database.transaction(
         'rw',
-        this.database.items,
         this.database.pendingItemOperations,
         async () => {
           const localItem = {
             ...item,
             revision: typeof item.revision === 'number' ? item.revision : 1,
           }
-          await this.database.items.put(localItem)
           await this.outbox.enqueueCreate(
             this.accountId,
             this.householdId,
@@ -234,6 +253,7 @@ export class FirestoreRepository implements ListRepository {
           )
         },
       )
+      await this.snapshotStore.markStale(this.accountId, this.householdId)
       this.localItemOverrides.set(item.id, {
         ...item,
         revision: typeof item.revision === 'number' ? item.revision : 1,
@@ -258,12 +278,13 @@ export class FirestoreRepository implements ListRepository {
     return this.trackPendingOperation(async () => {
       await this.database.transaction(
         'rw',
-        this.database.items,
         this.database.pendingItemOperations,
         async () => {
           for (const update of updates) {
             const existing =
-              (await this.database.items.get(update.id)) ?? update.baseItem
+              update.baseItem ??
+              this.localItemOverrides.get(update.id) ??
+              this.serverItems?.find((item) => item.id === update.id)
             const fallbackBase: Item =
               existing ??
               ({
@@ -286,7 +307,6 @@ export class FirestoreRepository implements ListRepository {
               updatedAt: Date.now(),
               revision: localBase.revision ?? update.expectedRevision,
             }
-            await this.database.items.put(intendedItem)
             await this.outbox.enqueueUpdate(
               this.accountId,
               this.householdId,
@@ -299,6 +319,7 @@ export class FirestoreRepository implements ListRepository {
           }
         },
       )
+      await this.snapshotStore.markStale(this.accountId, this.householdId)
       this.outboxPending = true
       this.emitObservableItems()
       this.emitSyncStatus()
@@ -385,31 +406,33 @@ export class FirestoreRepository implements ListRepository {
         null
       await this.database.transaction(
         'rw',
-        this.database.items,
         this.database.pendingItemOperations,
         async () => {
-          const existing =
-            (await this.database.items.get(id)) ?? fallbackItem
-          const baseItem = {
-            ...existing,
+          const resolvedExisting: Item =
+            baseItem ??
+            this.localItemOverrides.get(id) ??
+            this.serverItems?.find((item) => item.id === id) ??
+            fallbackItem
+          const resolvedBaseItem: Item = {
+            ...resolvedExisting,
             revision: expectedRevision,
           }
           const deletedAt = Date.now()
           const intendedItem = {
-            ...baseItem,
+            ...resolvedBaseItem,
             deletedAt,
             updatedAt: deletedAt,
             revision: expectedRevision,
           }
-          await this.database.items.put(intendedItem)
           pendingOperation = await this.outbox.enqueueSoftDelete(
             this.accountId,
             this.householdId,
-            baseItem,
+            resolvedBaseItem,
           )
           this.localItemOverrides.set(id, intendedItem)
         },
       )
+      await this.snapshotStore.markStale(this.accountId, this.householdId)
       if (pendingOperation === null) {
         this.emitObservableItems()
         return
@@ -764,33 +787,25 @@ export class FirestoreRepository implements ListRepository {
     await batch.commit()
   }
 
-  private subscribeCollection<T>(
-    collectionRef: ReturnType<typeof collection>,
-    collectionName: 'items' | 'categories',
-    mapDocument: (documentId: string, data: DocumentData) => T,
-    callback: (values: T[]) => void,
-    onError: RepositoryErrorHandler,
-  ): Unsubscribe {
-    this.collectionSyncMetadata[collectionName] = undefined
-    this.emitSyncStatus()
-    void this.initialize().catch(onError)
-    return onSnapshot(
-      collectionRef,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        this.updateCollectionSyncMetadata(collectionName, snapshot.metadata)
-        callback(
-          snapshot.docs.map((snapshotDoc) =>
-            mapDocument(snapshotDoc.id, snapshotDoc.data()),
-          ),
-        )
-      },
-      (error) => {
-        this.collectionSyncMetadata[collectionName] = undefined
-        this.emitSyncStatus()
-        onError(error)
-      },
-    )
+  private persistConfirmedSnapshot(): void {
+    if (
+      this.serverItems === undefined ||
+      this.serverCategories === undefined ||
+      this.collectionSyncMetadata.items?.fromCache !== false ||
+      this.collectionSyncMetadata.categories?.fromCache !== false
+    ) {
+      return
+    }
+    void this.snapshotStore
+      .replaceConfirmed(
+        this.accountId,
+        this.householdId,
+        this.serverItems,
+        this.serverCategories,
+      )
+      .catch((error: unknown) => {
+        console.error('Failed to persist confirmed shared snapshot', error)
+      })
   }
 
   private updateCollectionSyncMetadata(

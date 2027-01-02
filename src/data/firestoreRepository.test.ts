@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FirestoreRepository } from './firestoreRepository'
 import { ShoppingListDatabase } from './db'
 import type { Item } from './types'
+import { SharedSnapshotStore } from './sharedSnapshotStore'
 
 let testDatabase: ShoppingListDatabase
 
@@ -373,6 +374,65 @@ describe('FirestoreRepository', () => {
 
     expect(callback).toHaveBeenCalledWith([])
     expect(firestoreMocks.unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('persists confirmed server snapshots only for matching account and household', async () => {
+    const repository = new FirestoreRepository(
+      {} as never,
+      'household-1',
+      'account-1',
+      testDatabase,
+    )
+    repository.subscribeItems(vi.fn(), vi.fn())
+    repository.subscribeCategories(vi.fn(), vi.fn())
+
+    const itemListener =
+      firestoreMocks.onSnapshot.mock.calls[0][0]
+    const categoryListener =
+      firestoreMocks.onSnapshot.mock.calls[1][0]
+
+    itemListener({
+      docs: [
+        {
+          id: 'item-1',
+          data: () => ({
+            name: 'Mleko',
+            qty: 1,
+            unit: 'l',
+            categoryId: 'category-1',
+            checked: false,
+            recurring: false,
+            createdAt: 100,
+            updatedAt: 200,
+            deletedAt: null,
+            revision: 1,
+          }),
+        },
+      ],
+      metadata: { fromCache: false, hasPendingWrites: false },
+    })
+    categoryListener({
+      docs: [
+        {
+          id: 'category-1',
+          data: () => ({
+            name: 'Nabiał',
+            order: 1,
+            updatedAt: 200,
+            deletedAt: null,
+          }),
+        },
+      ],
+      metadata: { fromCache: false, hasPendingWrites: false },
+    })
+
+    await vi.waitFor(async () => {
+      const store = new SharedSnapshotStore(testDatabase)
+      expect(await store.getItems('account-1', 'household-1')).toEqual([
+        expect.objectContaining({ id: 'item-1', name: 'Mleko' }),
+      ])
+      expect(await store.getItems('account-2', 'household-1')).toEqual([])
+    })
   })
 
   it('requires server-backed snapshots for both collections before reporting synchronization', () => {
