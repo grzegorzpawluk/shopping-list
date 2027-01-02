@@ -32,6 +32,10 @@ export class SharedSnapshotStore {
     accountId: string,
     householdId: string,
   ): Promise<Item[]> {
+    const snapshot = await this.get(accountId, householdId)
+    if (!snapshot || snapshot.blocked === true) {
+      return []
+    }
     const scope = sharedSnapshotScope(accountId, householdId)
     const records = await this.database.sharedSnapshotItems
       .where('scope')
@@ -56,6 +60,10 @@ export class SharedSnapshotStore {
     accountId: string,
     householdId: string,
   ): Promise<Category[]> {
+    const snapshot = await this.get(accountId, householdId)
+    if (!snapshot || snapshot.blocked === true) {
+      return []
+    }
     const scope = sharedSnapshotScope(accountId, householdId)
     const records = await this.database.sharedSnapshotCategories
       .where('scope')
@@ -77,12 +85,17 @@ export class SharedSnapshotStore {
     categories: Category[],
   ): Promise<SharedHouseholdSnapshot> {
     const scope = sharedSnapshotScope(accountId, householdId)
+    const existing = await this.database.sharedHouseholdSnapshots.get(scope)
+    if (existing?.blocked === true) {
+      return existing
+    }
     const snapshot: SharedHouseholdSnapshot = {
       scope,
       accountId,
       householdId,
       lastConfirmedAt: Date.now(),
       stale: false,
+      blocked: false,
     }
 
     await this.database.transaction(
@@ -119,5 +132,36 @@ export class SharedSnapshotStore {
     await this.database.sharedHouseholdSnapshots.update(scope, {
       stale: true,
     })
+  }
+
+  async block(
+    accountId: string,
+    householdId: string,
+  ): Promise<void> {
+    const scope = sharedSnapshotScope(accountId, householdId)
+    const snapshot = await this.database.sharedHouseholdSnapshots.get(scope)
+    await this.database.transaction(
+      'rw',
+      this.database.sharedHouseholdSnapshots,
+      this.database.sharedSnapshotItems,
+      this.database.sharedSnapshotCategories,
+      async () => {
+        await this.database.sharedSnapshotItems
+          .where('scope')
+          .equals(scope)
+          .delete()
+        await this.database.sharedSnapshotCategories
+          .where('scope')
+          .equals(scope)
+          .delete()
+        if (snapshot) {
+          await this.database.sharedHouseholdSnapshots.put({
+            ...snapshot,
+            stale: true,
+            blocked: true,
+          })
+        }
+      },
+    )
   }
 }

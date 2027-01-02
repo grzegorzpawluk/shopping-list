@@ -262,7 +262,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Kryteria: PWA restart odtwarza shared snapshot, switch/ logout nie ujawnia starego snapshotu, snapshot nie jest personal listą i pending changes są widoczne nad snapshotem.
   - Testy: schema/migration, restart, account switch, household switch, brak snapshotu, snapshot stale, outbox projection.
 
-- [ ] **T-53** Gating outboxa i synchronizacja po reautoryzacji:
+- [x] **T-53** Gating outboxa i synchronizacja po reautoryzacji:
   - Zależy od T-51, T-52, T-45 i T-46.
   - Retry outboxa uruchamiać wyłącznie po successful server-side authorization i aktywnym matching household.
   - Wznowić synchronize po autoryzacji; reconcile server state ze immutable snapshotem i pending operations bez rebasing stale ani automatycznego merge'u stale.
@@ -272,7 +272,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Kryteria: nie wysłano pending operations przed autoryzacją, retry po reconnect, partial failure/restart i no resurrection zachowują protected behavior.
   - Testy: Emulator Suite/RTL dla reconnect, conflicts, reload, retry, account switch i dwóch urządzeń.
 
-- [ ] **T-54** Izolacja cached shared data i regresje offline:
+- [x] **T-54** Izolacja cached shared data i regresje offline:
   - Zależy od T-51, T-52 i T-53.
   - Zdefiniować cleanup i block policy dla logout, account switch, household switch i revoked access.
   - Odmiana technical/network failure: matching shared snapshot i outbox pozostają dostępne lokalnie, transmisja jest zablokowana i authorization verification jest retryowana.

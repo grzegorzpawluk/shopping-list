@@ -109,4 +109,72 @@ describe('SharedSnapshotStore', () => {
     )
     expect(await repository.getItems()).toEqual([])
   })
+
+  it('blocks revoked snapshot data while preserving outbox isolation', async () => {
+    const store = new SharedSnapshotStore(database)
+    await store.replaceConfirmed(
+      'account-1',
+      'household-1',
+      [item],
+      [category],
+    )
+    const outbox = new PendingItemOutbox(database)
+    await outbox.enqueueUpdate(
+      'account-1',
+      'household-1',
+      item.id,
+      { qty: 3 },
+      2,
+      item,
+    )
+    await store.block('account-1', 'household-1')
+
+    expect(await store.getItems('account-1', 'household-1')).toEqual([])
+    expect(await store.getCategories('account-1', 'household-1')).toEqual([])
+    expect(
+      await outbox.getPending('account-1', 'household-1'),
+    ).toEqual([
+      expect.objectContaining({
+        accountId: 'account-1',
+        householdId: 'household-1',
+        intendedItem: expect.objectContaining({ qty: 3 }),
+      }),
+    ])
+    expect(
+      await outbox.getPending('account-2', 'household-1'),
+    ).toEqual([])
+  })
+
+  it('does not let late server snapshot replace a revoked snapshot', async () => {
+    const store = new SharedSnapshotStore(database)
+    await store.replaceConfirmed(
+      'account-1',
+      'household-1',
+      [item],
+      [category],
+    )
+    await store.block('account-1', 'household-1')
+
+    await store.replaceConfirmed(
+      'account-1',
+      'household-1',
+      [{ ...item, name: 'Late stale item' }],
+      [category],
+    )
+
+    expect(await store.getItems('account-1', 'household-1')).toEqual([])
+  })
+
+  it('does not restore snapshot data after account or household switch', async () => {
+    const store = new SharedSnapshotStore(database)
+    await store.replaceConfirmed(
+      'account-a',
+      'household-a',
+      [item],
+      [category],
+    )
+
+    expect(await store.getItems('account-b', 'household-a')).toEqual([])
+    expect(await store.getItems('account-a', 'household-b')).toEqual([])
+  })
 })

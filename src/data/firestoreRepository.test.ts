@@ -3,6 +3,7 @@ import { FirestoreRepository } from './firestoreRepository'
 import { ShoppingListDatabase } from './db'
 import type { Item } from './types'
 import { SharedSnapshotStore } from './sharedSnapshotStore'
+import { PendingItemOutbox } from './pendingItemOutbox'
 
 let testDatabase: ShoppingListDatabase
 
@@ -145,6 +146,76 @@ describe('FirestoreRepository', () => {
         },
       ),
     )
+  })
+
+  it('retries a preserved operation after confirmed server snapshots return', async () => {
+    const outbox = new PendingItemOutbox(testDatabase)
+    await outbox.enqueueCreate('account-1', 'household-1', item)
+    firestoreMocks.runTransaction.mockRejectedValueOnce({
+      code: 'unavailable',
+    })
+
+    const repository = new FirestoreRepository(
+      {} as never,
+      'household-1',
+      'account-1',
+      testDatabase,
+    )
+    repository.subscribeItems(vi.fn(), vi.fn())
+    repository.subscribeCategories(vi.fn(), vi.fn())
+
+    await vi.waitFor(async () => {
+      const pending = await outbox.getPending('account-1', 'household-1')
+      expect(pending).toHaveLength(1)
+      expect(pending[0].lastErrorCode).toBe('unavailable')
+    })
+
+    const itemListener =
+      firestoreMocks.onSnapshot.mock.calls[0][0]
+    const categoryListener =
+      firestoreMocks.onSnapshot.mock.calls[1][0]
+    itemListener({
+      docs: [],
+      metadata: { fromCache: false, hasPendingWrites: false },
+    })
+    categoryListener({
+      docs: [],
+      metadata: { fromCache: false, hasPendingWrites: false },
+    })
+
+    await vi.waitFor(async () =>
+      expect(
+        await outbox.getPending('account-1', 'household-1'),
+      ).toHaveLength(0),
+    )
+  })
+
+  it('blocks retry and preserves the outbox after permission denial', async () => {
+    firestoreMocks.runTransaction.mockRejectedValueOnce({
+      code: 'permission-denied',
+    })
+    const repository = new FirestoreRepository(
+      {} as never,
+      'household-1',
+      'account-1',
+      testDatabase,
+    )
+
+    await repository.updateItem(item.id, { checked: true }, 0)
+    await vi.waitFor(async () =>
+      expect(
+        await new PendingItemOutbox(testDatabase).getPending(
+          'account-1',
+          'household-1',
+        ),
+      ).toHaveLength(1),
+    )
+
+    const secondUpdate = vi.fn()
+    firestoreMocks.runTransaction.mockImplementationOnce(secondUpdate)
+    await repository.updateItem(item.id, { qty: 3 }, 0)
+    await Promise.resolve()
+    expect(secondUpdate).not.toHaveBeenCalled()
   })
 
   it('rejects a stale revision before transaction update', async () => {

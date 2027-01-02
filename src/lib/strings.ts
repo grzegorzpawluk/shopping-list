@@ -121,7 +121,7 @@ export const strings = {
   chooseAnotherGoogleAccount: 'Wybierz inne konto Google',
   continueLocally: 'Kontynuuj lokalnie',
   authVerificationUnavailable:
-    'Nie można teraz sprawdzić dostępu do wspólnej listy. Konto pozostaje zalogowane, ale lista działa lokalnie. Spróbuj ponownie później.',
+    'Nie można teraz sprawdzić dostępu do wspólnej listy. W trybie offline nie można potwierdzić odwołania allowlisty ani członkostwa. Konto pozostaje zalogowane, ale lista działa lokalnie. Spróbuj ponownie później.',
   authVerificationFailed:
     'Nie udało się sprawdzić dostępu do wspólnej listy. Konto pozostaje zalogowane, ale lista działa lokalnie.',
   authAutomaticSignOutFailed:

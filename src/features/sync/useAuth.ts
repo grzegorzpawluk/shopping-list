@@ -243,6 +243,25 @@ function cacheHouseholdId(uid: string, householdId: string): void {
   }
 }
 
+async function blockCachedSnapshot(uid: string): Promise<void> {
+  const householdId = getCachedHouseholdId(uid)
+  if (!householdId) {
+    return
+  }
+  try {
+    const [{ database }, { SharedSnapshotStore }] = await Promise.all([
+      import('../../data/db'),
+      import('../../data/sharedSnapshotStore'),
+    ])
+    await new SharedSnapshotStore(database).block(uid, householdId)
+  } catch (error: unknown) {
+    logFirebaseDiagnostic(
+      'auth.block-cached-snapshot',
+      getErrorCode(error),
+    )
+  }
+}
+
 export function useAuth() {
   const [authState, setAuthState] = useState<AuthState>(() => ({
     status: isFirebaseConfigured() ? 'loading' : 'local',
@@ -312,6 +331,7 @@ export function useAuth() {
             setAuthState({ status: 'unauthorized', user: null })
             setError(accessError ?? strings.authNotAllowed)
             preserveAccessDeniedOnSignOut.current = true
+            void blockCachedSnapshot(user.uid)
             void firebaseAuth.signOut(auth).catch((signOutError: unknown) => {
               if (isCurrent()) {
                 logFirebaseDiagnostic(
@@ -371,6 +391,7 @@ export function useAuth() {
                 setAuthState({ status: 'unauthorized', user: null })
                 setError(strings.authNotAllowed)
                 preserveAccessDeniedOnSignOut.current = true
+                void blockCachedSnapshot(user.uid)
                 void firebaseAuth.signOut(auth).catch((signOutError: unknown) => {
                   preserveAccessDeniedOnSignOut.current = false
                   if (isCurrent()) {

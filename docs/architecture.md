@@ -226,9 +226,9 @@ Zawsze sprawdzaj rzeczywisty układ plików przed zmianą. Nie przenoś plików 
 - Początkowy stan zależy od konfiguracji Firebase: gdy Firebase jest skonfigurowany, stan to `loading`; w przeciwnym razie `local`.
 - `useAuth` używa `onAuthStateChanged` z Firebase Auth. Firebase Auth ma domyślną trwałość przeglądarkową; aplikacja nie wywołuje własnego `setPersistence`. Ten punkt potwierdza możliwość przywrócenia sesji, ale sam nie potwierdza autoryzacji.
 - Po stanie `User` aplikacja najpierw sprawdza `emailVerified`, a potem serwerowy dokument `users/{uid}` i dokument członkostwa `households/{householdId}/members/{uid}` przez `getDocFromServer`.
-- Brak dokumentu, złe `householdId`, brak członkostwa i `permission-denied` oznaczają `unauthorized` i przełączają UI na Dexie.
-- `unavailable`, `deadline-exceeded`, `network-request-failed`, `cancelled` oraz inne niezaklasyfikowane błędy serwerowe oznaczają obecnie `local` z komunikatem technicznym. Firebase session nie jest wylogowywana, ale stan sesji nie zostaje osobno przedstawiony jako `authorization-pending`.
-- `useActiveRepository` przełącza się na `FirestoreRepository` tylko dla `auth.status === 'authenticated'`. Do czasu serwerowego potwierdzenia wybór pozostaje Dexie.
+- Brak dokumentu, złe `householdId`, brak członkostwa i `permission-denied` oznaczają `unauthorized` i przełączają UI na osobny personal `DexieRepository`.
+- `unavailable`, `deadline-exceeded`, `network-request-failed`, `cancelled` oraz inne błędy techniczne oznaczają `authorization-pending`; Firebase session nie zostaje wylogowana, a matching snapshot/outbox pozostają lokalnie dostępne bez remote listenerów i transmisji.
+- `useActiveRepository` przełącza się na `FirestoreRepository` tylko dla `auth.status === 'authenticated'`. Definitywny deny blokuje snapshot na warstwie danych i zachowuje household outbox izolowany od konta oraz personal Dexie.
 
 ### Potwierdzona luka recovery
 
@@ -248,6 +248,8 @@ Zawsze sprawdzaj rzeczywisty układ plików przed zmianą. Nie przenoś plików 
 - `FirestoreRepository` może emitować lokalne overrides i trwałe operacje outboxa.
 - `sharedHouseholdSnapshots`, `sharedSnapshotItems` i `sharedSnapshotCategories` przechowują dedykowany snapshot gospodarstwa account/household w Dexie. Snapshot zapisuje serwerowo potwierdzone dane i nie jest osobną listą personalną.
 - `SharedSnapshotRepository` podczas `authorization-pending` rzutuje matching snapshot i household outbox bez inicjalizacji Firestore, listenerów lub transmisji.
+- Po potwierdzeniu autoryzacji `FirestoreRepository` podejmuje retry tylko dla operacji bieżącego account/household.
+- Retry usuwany jest dopiero po acknowledged write; rewizje zastające zachowywane są jako konflikty, a definitywny `permission-denied`/`unauthenticated` blokuje dalszą transmisję i zachowuje outbox.
 
 ### Firestore cache — stan obecny
 

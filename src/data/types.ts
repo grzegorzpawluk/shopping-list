@@ -64,6 +64,7 @@ export interface SharedHouseholdSnapshot {
   householdId: string
   lastConfirmedAt: number
   stale: boolean
+  blocked?: boolean
 }
 
 export interface SharedSnapshotItem extends Item {

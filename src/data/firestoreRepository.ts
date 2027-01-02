@@ -121,6 +121,7 @@ export class FirestoreRepository implements ListRepository {
   private readonly snapshotStore: SharedSnapshotStore
   private outboxPending = false
   private outboxRetry?: Promise<void>
+  private synchronizationBlocked = false
 
   constructor(
     firestore: Firestore,
@@ -587,6 +588,9 @@ export class FirestoreRepository implements ListRepository {
   private async executePendingItemOperation(
     operation: import('./types').PendingItemOperation,
   ): Promise<void> {
+    if (this.synchronizationBlocked) {
+      return
+    }
     try {
       await runTransaction(this.firestore, async (transaction) => {
         const itemRef = doc(this.itemsCollection(), operation.itemId)
@@ -667,6 +671,18 @@ export class FirestoreRepository implements ListRepository {
       }
       const errorCode = this.getErrorCode(error)
       await this.outbox.markAttempt(operation.operationId, errorCode)
+      if (
+        errorCode === 'permission-denied' ||
+        errorCode === 'unauthenticated'
+      ) {
+        this.synchronizationBlocked = true
+        this.outboxPending = true
+        await this.snapshotStore.markStale(
+          this.accountId,
+          this.householdId,
+        )
+        this.emitSyncStatus()
+      }
       if (errorCode === 'unavailable') {
         this.outboxPending = true
         this.emitSyncStatus()
@@ -677,6 +693,9 @@ export class FirestoreRepository implements ListRepository {
   }
 
   private async retryPendingItems(): Promise<void> {
+    if (this.synchronizationBlocked) {
+      return
+    }
     while (this.outboxRetry) {
       await this.outboxRetry
     }
@@ -792,7 +811,9 @@ export class FirestoreRepository implements ListRepository {
       this.serverItems === undefined ||
       this.serverCategories === undefined ||
       this.collectionSyncMetadata.items?.fromCache !== false ||
-      this.collectionSyncMetadata.categories?.fromCache !== false
+      this.collectionSyncMetadata.items?.hasPendingWrites !== false ||
+      this.collectionSyncMetadata.categories?.fromCache !== false ||
+      this.collectionSyncMetadata.categories?.hasPendingWrites !== false
     ) {
       return
     }
@@ -815,7 +836,9 @@ export class FirestoreRepository implements ListRepository {
     this.collectionSyncMetadata[collectionName] = metadata
     if (
       this.collectionSyncMetadata.items?.fromCache === false &&
-      this.collectionSyncMetadata.categories?.fromCache === false
+      this.collectionSyncMetadata.categories?.fromCache === false &&
+      this.collectionSyncMetadata.items?.hasPendingWrites === false &&
+      this.collectionSyncMetadata.categories?.hasPendingWrites === false
     ) {
       void this.retryPendingItems()
     }
