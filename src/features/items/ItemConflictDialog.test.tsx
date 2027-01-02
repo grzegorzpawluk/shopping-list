@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PendingItemConflict } from '../../data/pendingItemOutbox'
 import type { Category, Item } from '../../data/types'
@@ -13,6 +13,14 @@ const category: Category = {
   id: 'category-1',
   name: 'Nabiał',
   order: 0,
+  updatedAt: 1,
+  deletedAt: null,
+}
+
+const produceCategory: Category = {
+  id: 'category-2',
+  name: 'Warzywa i owoce',
+  order: 1,
   updatedAt: 1,
   deletedAt: null,
 }
@@ -68,6 +76,30 @@ function renderDialog(
     />,
   )
   return { onKeepServer, onApplyMine, onApplyManual }
+}
+
+function makeConflict(
+  operationId: string,
+  item: Partial<Item> & Pick<Item, 'name'>,
+): PendingItemConflict {
+  const intendedItem = {
+    ...conflict.intendedItem,
+    ...item,
+    id: operationId,
+  }
+  const serverItem = {
+    ...conflict.serverItem,
+    id: operationId,
+    name: item.name,
+  }
+  return {
+    ...conflict,
+    operationId,
+    itemId: operationId,
+    intendedItem,
+    baseItem: { ...conflict.baseItem, id: operationId },
+    serverItem,
+  }
 }
 
 describe('ItemConflictDialog', () => {
@@ -143,5 +175,180 @@ describe('ItemConflictDialog', () => {
     expect(screen.getByText(strings.conflictCount(2))).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: strings.conflictNext }))
     expect(screen.getByText(/Ser/)).toBeInTheDocument()
+  })
+
+  it('starts a fresh manual resolution lifecycle for each queued conflict', async () => {
+    const user = userEvent.setup()
+    const first = makeConflict('operation-first', {
+      name: 'Banany 🍌',
+      qty: 2,
+      unit: 'szt',
+      categoryId: category.id,
+      checked: true,
+      recurring: true,
+    })
+    const second = makeConflict('operation-second', {
+      name: 'Cebula czerwona',
+      qty: 6,
+      unit: 'kg',
+      categoryId: produceCategory.id,
+      checked: false,
+      recurring: false,
+    })
+    const third = makeConflict('operation-third', {
+      name: 'Jogurt',
+      qty: 3,
+      unit: 'opak',
+      categoryId: category.id,
+      checked: false,
+      recurring: true,
+    })
+    const resolutions: Array<{ conflict: PendingItemConflict; item: Item }> = []
+
+    function ConflictQueue() {
+      const [queue, setQueue] = useState([first, second, third])
+      return (
+        <ItemConflictDialog
+          categories={[category, produceCategory]}
+          conflicts={queue}
+          onApplyManual={async (resolvedConflict, manualItem) => {
+            resolutions.push({ conflict: resolvedConflict, item: manualItem })
+            setQueue((current) =>
+              current.filter(
+                ({ operationId }) =>
+                  operationId !== resolvedConflict.operationId,
+              ),
+            )
+          }}
+          onApplyMine={async () => undefined}
+          onClose={vi.fn()}
+          onKeepServer={async () => undefined}
+          open
+        />
+      )
+    }
+
+    render(<ConflictQueue />)
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictManualTitle }),
+    )
+    const firstName = screen.getByRole('textbox', { name: strings.itemName })
+    await user.clear(firstName)
+    await user.type(firstName, 'Banany 🍌 ręcznie')
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictApplyManual }),
+    )
+
+    await waitFor(() =>
+      expect(screen.getByText(strings.conflictCount(2))).toBeInTheDocument(),
+    )
+    expect(
+      screen.queryByRole('spinbutton', { name: strings.quantity }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictManualTitle }),
+    )
+
+    expect(screen.getByRole('textbox', { name: strings.itemName })).toHaveValue(
+      'Cebula czerwona',
+    )
+    expect(
+      screen.getByRole('spinbutton', { name: strings.quantity }),
+    ).toHaveValue(6)
+    expect(screen.getByRole('combobox', { name: strings.unit })).toHaveValue(
+      'kg',
+    )
+    expect(
+      screen.getByRole('combobox', { name: strings.category }),
+    ).toHaveValue(produceCategory.id)
+    expect(
+      screen.getByRole('checkbox', { name: strings.checked }),
+    ).not.toBeChecked()
+    expect(
+      screen.getByRole('checkbox', { name: strings.recurring }),
+    ).not.toBeChecked()
+
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictApplyManual }),
+    )
+    await waitFor(() =>
+      expect(screen.getByText(strings.conflictCount(1))).toBeInTheDocument(),
+    )
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictManualTitle }),
+    )
+    expect(screen.getByRole('textbox', { name: strings.itemName })).toHaveValue(
+      'Jogurt',
+    )
+    expect(
+      screen.getByRole('spinbutton', { name: strings.quantity }),
+    ).toHaveValue(3)
+    expect(screen.getByRole('combobox', { name: strings.unit })).toHaveValue(
+      'opak',
+    )
+    expect(
+      screen.getByRole('combobox', { name: strings.category }),
+    ).toHaveValue(category.id)
+    expect(
+      screen.getByRole('checkbox', { name: strings.checked }),
+    ).not.toBeChecked()
+    expect(
+      screen.getByRole('checkbox', { name: strings.recurring }),
+    ).toBeChecked()
+    expect(resolutions).toHaveLength(2)
+    expect(resolutions[0].item.name).toBe('Banany 🍌 ręcznie')
+    expect(resolutions[1].conflict.operationId).toBe(second.operationId)
+  })
+
+  it('clears validation errors and unsaved form state when navigating conflicts', async () => {
+    const user = userEvent.setup()
+    const first = makeConflict('operation-first', {
+      name: 'Banany 🍌',
+      qty: 2,
+      categoryId: category.id,
+      checked: true,
+    })
+    const second = makeConflict('operation-second', {
+      name: 'Cebula czerwona',
+      qty: 6,
+      unit: 'kg',
+      categoryId: produceCategory.id,
+      checked: false,
+      recurring: false,
+    })
+    renderDialog({
+      categories: [category, produceCategory],
+      conflicts: [first, second],
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictManualTitle }),
+    )
+    await user.clear(screen.getByRole('textbox', { name: strings.itemName }))
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictApplyManual }),
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      strings.itemNameRequired,
+    )
+    await user.click(screen.getByRole('button', { name: strings.conflictNext }))
+
+    expect(screen.queryByText(strings.itemNameRequired)).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('spinbutton', { name: strings.quantity }),
+    ).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: strings.conflictManualTitle }),
+    )
+    expect(screen.getByRole('textbox', { name: strings.itemName })).toHaveValue(
+      'Cebula czerwona',
+    )
+    expect(
+      screen.getByRole('combobox', { name: strings.category }),
+    ).toHaveValue(produceCategory.id)
+    expect(
+      screen.getByRole('checkbox', { name: strings.checked }),
+    ).not.toBeChecked()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

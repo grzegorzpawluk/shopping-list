@@ -206,7 +206,7 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - Testy: Dexie outbox create/update/delete, modal create/edit, reload, reconnect, partial failure, retry, account/household switch, stale remote conflict i no resurrection.
   - FR-16, FR-16a, FR-18, FR-19.
 
-- [ ] **T-48** 🔍 Jednolita i czysta prezentacja sortowania zakupionych produktów:
+- [x] **T-48** 🔍 Jednolita i czysta prezentacja sortowania zakupionych produktów:
   - Zależy od T-46a tylko dla testów end-to-end offline; sama implementacja sortowania jest niezależna.
   - **Wynik audytu:** obecna funkcja `src/lib/sort.ts` kopiuje tablicę przed sortowaniem i sortuje po `checked`, bez mutacji produktów. Nie znaleziono zapisu do repozytorium z `setSortMode`; zmiana trybu sortowania nie zmienia pól i nie wywołuje osobnej aktualizacji Firestore/Dexie.
   - **Hipoteza/pozostała weryfikacja:** obserwowane resetowanie `isPurchased` offline może wynikać ze starego/niepoprawnego stanu repozytorium lub koordynacji wielu edycji, nie z samego sortowania. Przeprowadzić testy na żywych snapshotach offline i po reconnect.

@@ -167,6 +167,27 @@ afterEach(async () => {
 })
 
 describe('ItemList', () => {
+  it('keeps products visible when their category is missing from the snapshot', async () => {
+    const item = {
+      ...baseItem,
+      id: 'item-with-unavailable-category',
+      name: 'Produkt bez kategorii',
+      categoryId: 'category-not-in-snapshot',
+    }
+    await repository.upsertItem(item)
+
+    render(<ItemList repository={repository} />)
+
+    expect(
+      await screen.findByRole('checkbox', {
+        name: strings.markAsBought(item.name),
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /Nieznana kategoria/ }),
+    ).toBeInTheDocument()
+  })
+
   it('shows local account details and opens the Google sign-in dialog from the menu', async () => {
     const user = userEvent.setup()
     render(<ItemList repository={repository} />)

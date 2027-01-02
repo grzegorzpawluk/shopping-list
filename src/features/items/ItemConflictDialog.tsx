@@ -62,17 +62,64 @@ export function ItemConflictDialog({
   onClose,
 }: ItemConflictDialogProps) {
   const [index, setIndex] = useState(0)
-  const conflict = conflicts[Math.min(index, Math.max(0, conflicts.length - 1))]
-  const [manualItem, setManualItem] = useState<Item | null>(
-    conflict ? { ...conflict.intendedItem } : null,
+  const activeIndex = Math.min(index, Math.max(0, conflicts.length - 1))
+  const conflict = conflicts[activeIndex]
+
+  if (!open || !conflict) {
+    return null
+  }
+
+  return (
+    <ItemConflictDialogContent
+      key={conflict.operationId}
+      categories={categories}
+      conflict={conflict}
+      conflictCount={conflicts.length}
+      index={activeIndex}
+      onApplyManual={onApplyManual}
+      onApplyMine={onApplyMine}
+      onClose={onClose}
+      onKeepServer={onKeepServer}
+      onNavigate={setIndex}
+      open={open}
+    />
   )
+}
+
+interface ItemConflictDialogContentProps {
+  open: boolean
+  conflict: PendingItemConflict
+  conflictCount: number
+  index: number
+  categories: Category[]
+  onKeepServer: (conflict: PendingItemConflict) => Promise<void>
+  onApplyMine: (conflict: PendingItemConflict) => Promise<void>
+  onApplyManual: (
+    conflict: PendingItemConflict,
+    manualItem: Item,
+  ) => Promise<void>
+  onClose: () => void
+  onNavigate: (index: number) => void
+}
+
+function ItemConflictDialogContent({
+  open,
+  conflict,
+  conflictCount,
+  index,
+  categories,
+  onKeepServer,
+  onApplyMine,
+  onApplyManual,
+  onClose,
+  onNavigate,
+}: ItemConflictDialogContentProps) {
+  const [manualItem, setManualItem] = useState<Item>({
+    ...conflict.intendedItem,
+  })
   const [manualOpen, setManualOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-
-  if (!open || !conflict || !manualItem) {
-    return null
-  }
 
   async function runDecision(decision: () => Promise<void>): Promise<void> {
     if (saving) {
@@ -105,33 +152,21 @@ export function ItemConflictDialog({
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="mb-3 flex items-center justify-between gap-2 text-sm text-slate-600 dark:text-slate-300">
-          <span>{strings.conflictCount(conflicts.length)}</span>
-          {conflicts.length > 1 && (
+          <span>{strings.conflictCount(conflictCount)}</span>
+          {conflictCount > 1 && (
             <div className="flex gap-1.5">
               <Button
                 aria-label={strings.conflictPrevious}
                 disabled={index === 0}
-                onClick={() => {
-                  const nextIndex = index - 1
-                  setIndex(nextIndex)
-                  setManualItem({ ...conflicts[nextIndex].intendedItem })
-                  setManualOpen(false)
-                  setError(null)
-                }}
+                onClick={() => onNavigate(index - 1)}
                 variant="secondary"
               >
                 ←
               </Button>
               <Button
                 aria-label={strings.conflictNext}
-                disabled={index === conflicts.length - 1}
-                onClick={() => {
-                  const nextIndex = index + 1
-                  setIndex(nextIndex)
-                  setManualItem({ ...conflicts[nextIndex].intendedItem })
-                  setManualOpen(false)
-                  setError(null)
-                }}
+                disabled={index === conflictCount - 1}
+                onClick={() => onNavigate(index + 1)}
                 variant="secondary"
               >
                 →

@@ -1,14 +1,31 @@
 // @vitest-environment node
 
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, setDoc, Timestamp } from 'firebase/firestore'
+import {
+  disableNetwork,
+  doc,
+  enableNetwork,
+  setDoc,
+  Timestamp,
+  type Firestore,
+} from 'firebase/firestore'
+import { ShoppingListDatabase } from '../src/data/db'
 import { FirestoreRepository } from '../src/data/firestoreRepository'
-import type { Item } from '../src/data/types'
+import type { Category, Item } from '../src/data/types'
 
 const PROJECT_ID = 'shopping-list-conflicts'
 const HOUSEHOLD_ID = 'conflict-test-household'
@@ -38,6 +55,8 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
     let testEnv: RulesTestEnvironment
     let ownerRepository: FirestoreRepository
     let memberRepository: FirestoreRepository
+    let testDatabase: ShoppingListDatabase
+    let memberFirestore: Firestore
 
     beforeAll(async () => {
       testEnv = await initializeTestEnvironment({
@@ -47,6 +66,9 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
     })
 
     beforeEach(async () => {
+      testDatabase = new ShoppingListDatabase(
+        `firestore-conflicts-test-${Date.now()}-${Math.random()}`,
+      )
       await testEnv.clearFirestore()
       await testEnv.withSecurityRulesDisabled(async (context) => {
         const firestore = context.firestore()
@@ -77,15 +99,20 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
           })
           .firestore(),
         HOUSEHOLD_ID,
+        'owner-account',
+        testDatabase,
       )
+      memberFirestore = testEnv
+        .authenticatedContext(MEMBER.uid, {
+          email: MEMBER.email,
+          email_verified: true,
+        })
+        .firestore()
       memberRepository = new FirestoreRepository(
-        testEnv
-          .authenticatedContext(MEMBER.uid, {
-            email: MEMBER.email,
-            email_verified: true,
-          })
-          .firestore(),
+        memberFirestore,
         HOUSEHOLD_ID,
+        'member-account',
+        testDatabase,
       )
       await Promise.all([
         ownerRepository.initialize(),
@@ -97,17 +124,40 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
       await testEnv?.cleanup()
     })
 
+    afterEach(async () => {
+      await testDatabase.delete()
+    })
+
     it('rejects concurrent edits after the server revision changes', async () => {
       await ownerRepository.upsertItem(baseItem)
-      await ownerRepository.updateItem(baseItem.id, { checked: true }, 1)
+      await ownerRepository.waitForPendingWrites()
+      await vi.waitFor(async () =>
+        expect(await ownerRepository.getItems()).toMatchObject([
+          { id: baseItem.id, revision: 1 },
+        ]),
+      )
+      await ownerRepository.updateItem(
+        baseItem.id,
+        { checked: true },
+        1,
+        baseItem,
+      )
+      await ownerRepository.waitForPendingWrites()
+      await vi.waitFor(async () =>
+        expect(await ownerRepository.getItems()).toMatchObject([
+          { checked: true, qty: 1, revision: 2 },
+        ]),
+      )
 
-      await expect(
-        memberRepository.updateItem(baseItem.id, { qty: 4 }, 1),
-      ).rejects.toMatchObject({
-        name: 'ItemRevisionConflictError',
-        expectedRevision: 1,
-        serverRevision: 2,
-      })
+      await memberRepository.updateItem(baseItem.id, { qty: 4 }, 1)
+      await vi.waitFor(async () =>
+        expect(await memberRepository.getPendingItemConflicts()).toMatchObject([
+          {
+            expectedRevision: 1,
+            serverItem: { revision: 2, checked: true },
+          },
+        ]),
+      )
 
       const [saved] = await ownerRepository.getItems()
       expect(saved).toMatchObject({ checked: true, qty: 1, revision: 2 })
@@ -125,6 +175,14 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
         ownerRepository.upsertItem(baseItem),
         memberRepository.upsertItem(duplicate),
       ])
+      await Promise.all([
+        ownerRepository.waitForPendingWrites(),
+        memberRepository.waitForPendingWrites(),
+      ])
+      await vi.waitFor(async () => {
+        const saved = await ownerRepository.getItems()
+        expect(saved.map(({ id }) => id).sort()).toEqual(['item-1', 'item-2'])
+      })
 
       await ownerRepository.mergeItems(baseItem.id, duplicate.id)
 
@@ -137,6 +195,281 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)(
       expect(saved.find(({ id }) => id === duplicate.id)?.deletedAt).toEqual(
         expect.any(Number),
       )
+    })
+    it.each([
+      {
+        label: 'newly created',
+        categoryId: 'category-new',
+        alreadyExists: false,
+      },
+      {
+        label: 'previously unused',
+        categoryId: 'category-unused',
+        alreadyExists: true,
+      },
+    ])(
+      'shares conflict resolution with a $label category between household members',
+      async ({ categoryId, alreadyExists }) => {
+        const category: Category = {
+          id: categoryId,
+          name: 'Warzywa i owoce',
+          order: 10,
+          updatedAt: Date.now(),
+          deletedAt: null,
+        }
+        if (alreadyExists) {
+          await testEnv.withSecurityRulesDisabled(async (context) => {
+            await setDoc(
+              doc(
+                context.firestore(),
+                `households/${HOUSEHOLD_ID}/categories/${category.id}`,
+              ),
+              {
+                name: category.name,
+                order: category.order,
+                updatedAt: Timestamp.now(),
+                deletedAt: null,
+              },
+            )
+          })
+        }
+
+        const categories = await ownerRepository.getCategories()
+        const originalItem = {
+          ...baseItem,
+          categoryId:
+            categories.find(({ name }) => name === 'Nabiał')?.id ??
+            baseItem.categoryId,
+        }
+        await ownerRepository.upsertItem(originalItem)
+        await ownerRepository.waitForPendingWrites()
+        await vi.waitFor(async () =>
+          expect(
+            (await ownerRepository.getItems()).find(
+              ({ id: itemId }) => itemId === originalItem.id,
+            ),
+          ).toMatchObject({ revision: 1 }),
+        )
+        await ownerRepository.updateItem(
+          originalItem.id,
+          { checked: true },
+          1,
+          originalItem,
+        )
+        await ownerRepository.waitForPendingWrites()
+        await vi.waitFor(async () =>
+          expect(
+            (await ownerRepository.getItems()).find(
+              ({ id: itemId }) => itemId === originalItem.id,
+            ),
+          ).toMatchObject({ revision: 2, checked: true }),
+        )
+
+        await memberRepository.updateItem(
+          originalItem.id,
+          { qty: 4 },
+          1,
+          originalItem,
+        )
+        await vi.waitFor(async () =>
+          expect(await memberRepository.getPendingItemConflicts()).toHaveLength(
+            1,
+          ),
+        )
+
+        let observedCategories: Category[] = []
+        let observedItems: Item[] = []
+        const unsubscribeCategories = ownerRepository.subscribeCategories(
+          (next) => {
+            observedCategories = next
+          },
+          (error) => {
+            throw error
+          },
+        )
+        const unsubscribeItems = ownerRepository.subscribeItems(
+          (next) => {
+            observedItems = next
+          },
+          (error) => {
+            throw error
+          },
+        )
+        try {
+          await memberRepository.upsertCategory(category)
+          await vi.waitFor(() =>
+            expect(
+              observedCategories.find(
+                ({ id: observedCategoryId }) =>
+                  observedCategoryId === category.id,
+              ),
+            ).toMatchObject({ name: category.name }),
+          )
+
+          const [pendingConflict] =
+            await memberRepository.getPendingItemConflicts()
+          await memberRepository.updateItem(
+            originalItem.id,
+            { name: 'Cebula czerwona', qty: 7, categoryId: category.id },
+            pendingConflict.serverItem.revision ?? 0,
+            pendingConflict.serverItem,
+          )
+          await memberRepository.discardPendingItemConflict(
+            pendingConflict.operationId,
+          )
+
+          await vi.waitFor(() =>
+            expect(
+              observedItems.find(
+                ({ id: itemId }) => itemId === originalItem.id,
+              ),
+            ).toMatchObject({
+              name: 'Cebula czerwona',
+              qty: 7,
+              categoryId: category.id,
+              revision: 3,
+            }),
+          )
+          await expect(memberRepository.getCategories()).resolves.toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({ id: category.id, name: category.name }),
+            ]),
+          )
+          await expect(memberRepository.getItems()).resolves.toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                id: originalItem.id,
+                name: 'Cebula czerwona',
+                categoryId: category.id,
+                revision: 3,
+              }),
+            ]),
+          )
+        } finally {
+          unsubscribeCategories()
+          unsubscribeItems()
+        }
+      },
+    )
+
+    it('replays an offline conflict resolution with a confirmed category', async () => {
+      const categories = await ownerRepository.getCategories()
+      const category: Category = {
+        id: 'category-offline',
+        name: 'Kuchnia',
+        order: 10,
+        updatedAt: Date.now(),
+        deletedAt: null,
+      }
+      await ownerRepository.upsertCategory(category)
+      const originalItem = {
+        ...baseItem,
+        categoryId:
+          categories.find(({ name }) => name === 'Nabiał')?.id ??
+          baseItem.categoryId,
+      }
+      await ownerRepository.upsertItem(originalItem)
+      await ownerRepository.waitForPendingWrites()
+      await vi.waitFor(async () =>
+        expect(
+          (await ownerRepository.getItems()).find(
+            ({ id }) => id === originalItem.id,
+          ),
+        ).toMatchObject({ revision: 1 }),
+      )
+      await ownerRepository.updateItem(
+        originalItem.id,
+        { checked: true },
+        1,
+        originalItem,
+      )
+      await ownerRepository.waitForPendingWrites()
+      await vi.waitFor(async () =>
+        expect(
+          (await ownerRepository.getItems()).find(
+            ({ id }) => id === originalItem.id,
+          ),
+        ).toMatchObject({ revision: 2, checked: true }),
+      )
+      await memberRepository.updateItem(
+        originalItem.id,
+        { qty: 4 },
+        1,
+        originalItem,
+      )
+      await vi.waitFor(async () =>
+        expect(await memberRepository.getPendingItemConflicts()).toHaveLength(
+          1,
+        ),
+      )
+
+      let memberCategories: Category[] = []
+      const unsubscribeCategories = memberRepository.subscribeCategories(
+        (next) => {
+          memberCategories = next
+        },
+        (error) => {
+          throw error
+        },
+      )
+      let networkDisabled = false
+      try {
+        await vi.waitFor(() => {
+          expect(memberCategories).toContainEqual(
+            expect.objectContaining({ id: category.id }),
+          )
+        })
+        await disableNetwork(memberFirestore)
+        networkDisabled = true
+        const [pendingConflict] =
+          await memberRepository.getPendingItemConflicts()
+        await memberRepository.updateItem(
+          originalItem.id,
+          { name: 'Makaron', categoryId: category.id },
+          pendingConflict.serverItem.revision ?? 0,
+          pendingConflict.serverItem,
+        )
+        await memberRepository.discardPendingItemConflict(
+          pendingConflict.operationId,
+        )
+
+        await vi.waitFor(async () =>
+          expect(
+            await testDatabase.pendingItemOperations
+              .where('[accountId+householdId+status]')
+              .equals(['member-account', HOUSEHOLD_ID, 'pending'])
+              .count(),
+          ).toBe(1),
+        )
+        await expect(ownerRepository.getItems()).resolves.toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              id: originalItem.id,
+              name: originalItem.name,
+              categoryId: originalItem.categoryId,
+            }),
+          ]),
+        )
+
+        await enableNetwork(memberFirestore)
+        networkDisabled = false
+        await vi.waitFor(async () =>
+          expect(
+            (await ownerRepository.getItems()).find(
+              ({ id }) => id === originalItem.id,
+            ),
+          ).toMatchObject({
+            name: 'Makaron',
+            categoryId: category.id,
+            revision: 3,
+          }),
+        )
+      } finally {
+        if (networkDisabled) {
+          await enableNetwork(memberFirestore)
+        }
+        unsubscribeCategories()
+      }
     })
   },
 )
