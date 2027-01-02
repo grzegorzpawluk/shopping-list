@@ -218,7 +218,139 @@ docs/
 
 Zawsze sprawdzaj rzeczywisty układ plików przed zmianą. Nie przenoś plików tylko po to, aby dopasować je do tego przykładu.
 
-## 11. Zasady zmian architektonicznych
+## 11. Audyt startupu, autoryzacji i recovery — stan obecny
+
+### Potwierdzony cykl startupu
+
+- `App` tworzy jeden stan `useAuth`, przekazuje go do `useActiveRepository`, a UI zawsze otrzymuje pojedynczą implementację repozytorium.
+- Początkowy stan zależy od konfiguracji Firebase: gdy Firebase jest skonfigurowany, stan to `loading`; w przeciwnym razie `local`.
+- `useAuth` używa `onAuthStateChanged` z Firebase Auth. Firebase Auth ma domyślną trwałość przeglądarkową; aplikacja nie wywołuje własnego `setPersistence`. Ten punkt potwierdza możliwość przywrócenia sesji, ale sam nie potwierdza autoryzacji.
+- Po stanie `User` aplikacja najpierw sprawdza `emailVerified`, a potem serwerowy dokument `users/{uid}` i dokument członkostwa `households/{householdId}/members/{uid}` przez `getDocFromServer`.
+- Brak dokumentu, złe `householdId`, brak członkostwa i `permission-denied` oznaczają `unauthorized` i przełączają UI na Dexie.
+- `unavailable`, `deadline-exceeded`, `network-request-failed`, `cancelled` oraz inne niezaklasyfikowane błędy serwerowe oznaczają obecnie `local` z komunikatem technicznym. Firebase session nie jest wylogowywana, ale stan sesji nie zostaje osobno przedstawiony jako `authorization-pending`.
+- `useActiveRepository` przełącza się na `FirestoreRepository` tylko dla `auth.status === 'authenticated'`. Do czasu serwerowego potwierdzenia wybór pozostaje Dexie.
+
+### Potwierdzona luka recovery
+
+- Zdarzenia przeglądarkowe `online` i `offline` nie są obsługiwane przez `useAuth` ani przez repozytorium.
+- Jedynym użyciem `navigator.onLine` jest blokada `signInWithPopup` podczas logowania. Nie uruchamia ono ponownej weryfikacji po zmianie sieci.
+- Po nieudanej weryfikacji w callbacku `onAuthStateChanged` aplikacja nie ma retry, workera ani ponownego wywołania `verifyHouseholdAccess`.
+- `onAuthStateChanged` może potwierdzić User offline, ale serwerowy odczyt nieudany może pozostawić stan `local`. Brak kolejnego callbacka auth nie gwarantuje ponownej weryfikacji po reconnect; tak powstaje trwałe utknięcie do czasu ręcznego reloadu lub ponownego logowania.
+- Jest to potwierdzona przyczyna obserwowanego przejścia z startu offline do Dexie i braku automatycznego przejścia do Firestore po powrocie sieci.
+
+### Repozytoria i dane
+
+- `listRepository` jest singletonem `DexieRepository` opartym na jednej bazie IndexedDB `shopping-list`.
+- Dexie ma osobną tabelę `pendingItemOperations` z polami `accountId` i `householdId`; operacje są trwałe, współdzielone sekwencyjnie i coalescowane.
+- `useActiveRepository` nie tworzy Firestore przed potwierdzonym auth. Przy zmianie konta lub gospodarstwa stary repository nie jest zwracany po opóźnionym resolve inicjalizacji.
+- Hooki `useItems` i `useCategories` używają `useRepositoryQuery`, które czyści starą subskrypcję i inicjalizuje nowy repozytorium, więc nie pokazują danych poprzedniego household po poprawnej zmianie.
+- Wylogowanie nie kopiuje danych Firestore do Dexie i nie uruchamia migracji. Brak danych Firestore w osobnej cache IndexedDB aplikacji nie został potwierdzony jako problem utraty danych — lokalnie dostępne dane współdzielone zależą od SDK/cache i outboxa.
+- `FirestoreRepository` może emitować lokalne overrides i trwałe operacje outboxa. Nie ma jednak osobnego, rozstrzygniętego stanu `shared-offline` ani internet/network hintu w startupie auth.
+
+### Firestore cache — stan obecny
+
+- `getFirebaseFirestore()` w `src/data/firebase.ts` wywołuje `getFirestore(app)` i nie włącza opcji `persistentLocalCache` ani `persistentMultipleTabManager`.
+- Aplikacja nie wywołuje `setPersistence`, `enableIndexedDbPersistence`, `clearIndexedDbPersistence` ani `terminate`.
+- Firebase SDK używa domyślnego trybu cache pamięciowego dostępnego dla bieżącego procesu, chyba że konfiguracja SDK nie została zmieniona na inną persystencję w przyszłości.
+- Nie należy zatem zakładać, że obecne snapshoty Firestore są trwałą cache IndexedDB i przetrwają zamknięcie PWA.
+- Firebase Auth ma domyślną trwałość przeglądarkową używaną przez `getAuth(app)`, ale nie potwierdza bieżącego członkostwa ani nie udostępnia snapshotu aplikacji.
+
+### Porównanie storage offline
+
+**Opcja A: persistent Firestore cache**
+
+Zalety:
+- SDK może trwałe przechowywać dokumenty i snapshoty, a Firestore listeners mogą odtworzyć je po restarcie.
+- `onSnapshot` może świadczyć o cache/server metadata, ale nie o aktywnym połączeniu ani aktualnym autoryzowaniu.
+
+Ograniczenia i ryzyka:
+- Firestore cache nie jest dowodem allowlisty ani członkostwa i może być dostępne po odwołaniu uprawnień.
+- Cache nie zna semantyki osobnego account/household snapshotu ani aplikacyjnej wersji konfliktów.
+- Automatyczna synchronizacja SDK może próbować wysłać własne pending writes, co może obejść kolejkę i rewizję outboxa.
+- Wiele kont i kart wymagają osobnej kontroli izolacji oraz cache cleanup; obecna aplikacja tego nie implementuje.
+- Niezpełny wynik query lub stale snapshot może podawać częściową listę bez informacji o rzutowaniu outboxa.
+
+**Opcja B: aplikacyjny shared snapshot w dedykowanej Dexie**
+
+Zalety:
+- Snapshot jest jednoznacznie oznaczony `accountId`, `householdId`, czasem potwierdzenia i metadanymi źródła.
+- Oddziela osobną listę Dexie od listy współdzielonej i nie pozwala zautomatyzować migracji.
+- Snapshot może być aktualizowany wyłącznie ze serwerowo potwierdzonych snapshotów Firestore.
+- Widok można złożyć ze snapshotu i account/household-scoped outboxa bez zależności od Firestore cache.
+- Izolacja kont i householdów może być egzekwowana przez indeksy i testy aplikacji.
+
+Ograniczenia i ryzyka:
+- Wymaga nowej tabeli/migracji Dexie i pola definiującego czas stale.
+- Snapshot musi być transakcyjnie koordynowany z outboxem, aby stale snapshot nie ukrywał ani nie nadpisywał zmian lokalnych.
+- Musi obsługiwać częściowe snapshoty dla produktów i kategorii oraz nie przyjmować danych od poprzedniego household.
+- Nie może samodzielnie potwierdzać bieżącej autoryzacji po restarcie.
+
+**Rekomendacja**
+
+Wybrać wariant B jako podstawę, bez zależności od persistent Firestore cache. Ostateczny lokalny state shared-listy powinien należeć do dedykowanej tabeli snapshotu Dexie, z osobnym account/household scope. Wprowadzenie persistence Firestore nie jest wymagane i nie powinno być podejmowane w tym zadaniu, ponieważ automatyczna synchronizacja SDK mogłaby obejść outbox i rewizję.
+
+Snapshot i outbox współpracują następująco:
+1. Serwerowo potwierdzony snapshot jest zapisywany po account/household wraz z `accountId`, `householdId` i `lastConfirmedAt`.
+2. Potwierdzony snapshot nie jest w czasie offline edytowany; stan potwierdzony i niepotwierdzony zachowują osobne reprezentacje.
+3. Outbox przechowuje wyłącznie zamierzone zmiany gospodarstwa, stabilne operation ID, bazową rewizję i kolejność.
+4. Widok offline jest projekcją `ostatni potwierdzony snapshot + outbox` i nie może powstać z samego outboxa.
+5. Po reconnect i serwerowej autoryzacji remote repository pobiera świeży stan i reconciliuje niepowodzenia, konflikty i acknowledged operations.
+6. Po ukończonej synchronizacji snapshot może być zastąpiony/uzupełniony stanem autorytatywnym serwera, a zakończone operacje usuwane z outboxa.
+7. Konflikty i retry pozostają w istniejącej rewizyjnej polityce; snapshot nie jest mechanizmem rozwiązania konfliktu ani zlewaniem stale values.
+
+### Odpowiedzialności
+
+- Zdarzenia przeglądarkowe są jedynie hintem sieciowym i mogą uruchamiać retry.
+- Firebase Auth określa, czy trwa sesja i dostarcza aktualny User.
+- Serwerowe odczyty `getDocFromServer` określają aktualną autoryzację i household.
+- Firestore snapshot metadata agregują potwierdzenie snapshotów i pending writes, ale nie są pełnym testem sieci Firebase.
+- Outbox jest odpowiedzialny za trwałe zamierzone zmiany produktu i ich izolację przez account/household.
+- Personal `DexieRepository` jest odpowiedzialny wyłącznie za personal/local-only data.
+- Dodatkowy shared snapshot i household outbox są osobnymi, account/household-scoped strukturami Dexie.
+- `DexieRepository` i jego baza nie są automatyczną migracją ani cache'em gospodarstwa.
+- Remote `FirestoreRepository` jest osobną implementacją aktywowaną dopiero po serwerowej autoryzacji.
+
+### Docelowy model startupu i recovery
+
+Modele stanu są oddzielnymi wymiarami:
+
+- **Authentication**: `initializing`, `authentication-pending`, `authenticated`, `unauthenticated`.
+- **Authorization**: `unknown`, `authorization-pending`, `authorized`, `unauthorized`, `authorization-error`.
+- **Repository/source**: `local-only`, `shared-offline`, `shared-online`.
+- **Synchronization**: `idle`, `syncing`, `synchronized`, `pending`, `sync-error`, `conflict-pending`.
+
+`authentication-pending` oznacza, że trwa przywracanie Firebase User. `authorization-pending` oznacza, że użytkownik jest znany, ale serwer nie potwierdził jeszcze pozwolenia. `unauthorized` oznacza definitywną odmowę serwerową; nie może być ustawiony przez błędy sieciowe.
+
+Docelowe przejścia:
+1. Start: jeśli Firebase nie jest skonfigurowane — Dexie.
+2. Start z Firebase: `initializing`; Auth pozostaje źródłem sesji.
+3. `User` dostępny: `authorization-pending`, Dexie może pozostać aktywne, dopóki serwer nie potwierdzi dostępu.
+4. Serwerowa weryfikacja nie powiodła się technicznie: zachować `authorization-pending`, bez automatycznego `unauthorized` i bez otwierania Firestore.
+5. Zdarzenie `online` lub trwały retry: ponowić weryfikację dostępu i, po sukcesie, przygotować `FirestoreRepository`.
+6. Serwerowy brak uprawnień: `unauthorized`, Dexie i komunikat o braku dostępu, bez danych gospodarstwa.
+7. Authowa sesja potwierdzona: odpiąć starą subskrypcję, aktywować nowe repozytorium i uruchomić retry outboxa.
+8. `offline`: zachować aktywny tryb i dane; nie zmieniać użytkownika ani household.
+9. `online`: retry autoryzacji/repozytorium i pending operations; sprawdzić realne snapshoty serwera.
+10. Sign-out: zatrzymać przełączanie i subskrypcje, zachować izolację, czekać na zapis tylko tam, gdzie to możliwe i bezpieczne.
+
+Repository activation jest inną operacją niż lokalny shared access:
+- matching shared snapshot i outbox mogą być odczytywane i aktualizowane przed autoryzacją;
+- personal local-only data pozostają osobnym repozytorium i nie są używane do projekcji shared listy;
+- remote Firestore listener/subscription i outbox transmission pozostają zablokowane do serwerowej autoryzacji;
+- po autoryzacji aktywowane jest remote repository, którego snapshot może być reconciliowany z istniejącym local confirmed base i outboxem.
+
+Stan aktywnego źródła danych jest wyznaczany osobno:
+- bez znanej sesji: `local-only`;
+- znana sesja i ostatnio potwierdzony account/household offline: `shared-offline`, jeśli istnieje matching snapshot;
+- znana sesja bez snapshotu: nie podajeć danych jako shared; użyć personal/local-only albo oczekiwania;
+- serwerowa autoryzacja potwierdzona i repository zainicjalizowane: `shared-online`;
+- definitywna odmowa: `unauthorized` i niedostępne shared snapshot/synchronization.
+
+Autoryzacja offline snapshotu opiera się na ostatnim udanym serwerowym potwierdzeniu, ale nie jest bieżącą autoryzacją. Po reconnect stan `authorization-pending` musi zostać rozwiązany przez `getDocFromServer` przed zmianą na `shared-online` i przed startem synchronizacji.
+
+Wybrane dane źródłowe, restauracja lokalnego shared cache, synchronizacja outboxa i migracja lokalna są osobnymi odpowiedzialnościami i nie mogą być wykonywane jako jedna niejawna operacja.
+
+## 12. Zasady zmian architektonicznych
 
 Przed zmianą kontraktu repozytorium, modelu danych, autoryzacji, strategii offline/cache lub migracji:
 1. prześledź aktualny przepływ danych w kodzie;

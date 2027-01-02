@@ -28,6 +28,7 @@ Plik: `docs/plan.md` · Odpowiada na pytanie **JAK** budujemy (zgodnie z `docs/s
 | D20 | Duplikaty: dwa etapy — deterministyczna normalizacja, następnie lokalna podobieństwo | Zwiększa tolerancję dla emoji i dodatkowych informacji bez blokowania użytkownika ani usuwania nazwy. |
 | D21 | Offline: trwała kolejka/outbox z lokalnym UI | Tworzenie, edycja i soft delete są zapisane najpierw w Dexie i outboxie, a synchronizacja Firestore działa w tle. Wielokrotne edycje tego samego produktu są składane w jeden pending state; replay ponownie sprawdza bazową rewizję atomowo i nie przyjmuje stalej wersji. |
 | D22 | Walidacja formularza produktu: błędy pola w miejscu | Zachowuje mobile-first i dostępność bez duplikowania implementacji formularza. |
+| D23 | Recovery startupu i trwały shared snapshot rozdzielone od wyboru repozytorium | Firebase Auth i serwerowa autoryzacja są osobnymi stanami; błąd sieci nie staje się deny. Poprzednio autoryzowany household ma dedykowany, immutable confirmed Dexie snapshot account/household i osobny household outbox. Snapshot i lokalny outbox mogą działać offline; remote Firestore repository i transmitowanie są uruchamiane dopiero po serwerowej autoryzacji. Dane osobiste, snapshot, outbox i migracja pozostają rozdzielone. |
 
 ## 2. Struktura projektu
 
@@ -278,6 +279,47 @@ Autouzupełnianie, drag & drop, animacje.
 7. Po migracji nowe zmiany trafiają do Firestore.
 8. Wylogowanie przywraca Dexie, bez kopiowania danych chmurowych.
 9. Przełączenie jest blokowane lub wymaga decyzji użytkownika, jeśli stan oczekujących zapisów nie jest bezpieczny.
+
+### Faza audytu recovery offline
+
+Audyt potwierdził brak mechanizmu ponownej weryfikacji po odzyskaniu sieci, a nie potwierdził problemu dual-write ani utraty outboxa. Implementację recovery należy prowadzić w osobnych fazach:
+
+1. **Stany autoryzacji i inicjalizacji**
+   - Rozdzielić `loading`, `authorization-pending`, serwerowy błąd techniczny i `unauthorized`.
+   - Zapamiętać aktualnego Firebase User i stabilny account identity bez aktywowania Firestore.
+   - Zbudować kontrole stale async result, zmian account/household i cleanup.
+   - Zależność: T-50 i T-31a.
+2. **Shared snapshot i trwałość**
+   - Wprowadzić dedykowany Dexie snapshot products/categories niezależny od personal local repository.
+   - Zapisować snapshot tylko z serwerowo potwierdzonych danych i wiązać go z account/household.
+   - Zapisywać `accountId`, `householdId` i `lastConfirmedAt` na immutable confirmed snapshot.
+   - Nie edytować snapshotu offline operationami; local intent pozostaje w household-scoped outboxie i jest projektowany nad snapshotem.
+   - Po acknowledged synchronization aktualizować snapshot ze stanu serwerowego i usuwać tylko zakończone operations.
+   - Zależność: Faza 1.
+3. **Recovery repozytorium i subskrypcji**
+   - Po potwierdzonej autoryzacji stworzyć nowe repozytorium jedynie dla bieżącego account/household.
+   - Offline aktywować shared-offline data source tylko dla matching account/household snapshot.
+   - Chronić poprzednie subskrypcje i dane przed opóźnionymi wynikami inicjalizacji.
+   - Przy zmianie auth/repozytorium nie kopiować Dexie ani nie uruchamiać migracji.
+   - Zależność: Faz 1–2.
+4. **Sieć i gating outboxa**
+   - Dodać jawne zdarzenia browser `online`/`offline` jako hint oraz osobny retry authorization.
+   - Nie interpretować browser connectivity jako potwierdzenia Firebase.
+   - Wznowić outbox dopiero po `authorized`; projekteować intent nad snapshotem.
+   - Po autoryzacji reconcile snapshot/server, zachować konflikty rewizji i retry idempotentny.
+   - Zależność: Faz 1–3 oraz T-42, T-45 i T-46.
+5. **Offline shared-data i izolacja**
+   - Zachować `accountId` i `householdId` w każdej operacji oraz odrzucić operacje po zmianie sesji.
+   - Blokować pokazanie/operowanie snapshotem po account switch, logout i definitywnym deny.
+   - Nie włączać trwałego Firestore cache ani migracji bez osobnego zadania i zgody.
+   - Zależność: Faz 1–4 oraz T-34a.
+6. **Testy regresji i dwa urządzenia**
+   - Offline startup, auth restoration, temporary network, definitive denial, reconnect, reload, account/household switch i isolation.
+   - Create/edit/delete, create→edit/delete, edit→delete, concurrent conflict, restart pending operations i stale snapshot.
+   - Unit/RTL dla state transitions; Emulator Suite dla getDocFromServer i snapshotów; manualny test dwóch urządzeń.
+   - Zależność: T-49 oraz Faz 1–5.
+
+Największe ryzyka: automatyczne tworzenie kolejnego repository po state race, mylenie `getDocFromServer` unavailable z deny, wysłanie pending operation do innego household i ujawnienie danych poprzedniej sesji. Te ryzyka są blokujące dla implementacji; nie powinny być obejściem przez ręczny refresh.
 
 ### Kolejność nowych zadań
 

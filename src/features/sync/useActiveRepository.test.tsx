@@ -26,6 +26,27 @@ describe('useActiveRepository', () => {
     expect(result.current).toBe(listRepository)
   })
 
+  it.each(['authorization-pending', 'unauthorized'] as const)(
+    'does not initialize Firestore for %s',
+    (status) => {
+      const auth: AuthState =
+        status === 'authorization-pending'
+          ? {
+              status,
+              user: {
+                email: 'owner@example.test',
+                uid: 'owner-uid',
+                householdId: 'household-1',
+              },
+            }
+          : { status, user: null }
+      const { result } = renderHook(() => useActiveRepository(auth))
+
+      expect(result.current).toBe(listRepository)
+      expect(activeRepositoryMocks.getFirebaseFirestore).not.toHaveBeenCalled()
+    },
+  )
+
   it('uses Firestore only for an authenticated household', async () => {
     const auth: AuthState = {
       status: 'authenticated',

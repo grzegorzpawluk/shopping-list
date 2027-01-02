@@ -218,12 +218,71 @@ Zależności: T-43 i T-44 są niezależne; T-46 zależy od T-45; T-47 zależy od
   - FR-7, FR-16, FR-18.
 
 - [ ] **T-49** 🔍 Testy regresji scenariuszy offline i reconnect:
-  - Zależy od T-46a, T-42 i T-48.
+  - Zależy od T-46a, T-42, T-48 i T-51–T-54.
   - Dodać testy emulatorowe/komponentowe dla tworzenia kilku produktów offline, wielokrotnych edycji, soft delete, reload, reconnect i ponowienia wszystkich operacji.
   - Testować konflikt z edycją drugiego użytkownika, zachowanie obu wersji i jawną decyzję UI.
   - Testować sortowanie zakupionych, zmianę trybu bez zapisów i zgodność local/shared.
   - Testować przejścia offline/online, pending offline, niedostępne Firebase mimo online i powrót do synchronized.
+  - Dodać testy offline startup z trwałą sesją Auth, opóźnionej weryfikacji, braku retry, powrotu sieci, definitywnej odmowy i zmiany account/household.
+  - Pełny PWA restart: User A otwiera shared listę online, potwierdzony snapshot jest zapisany, PWA zamykana i uruchamiana offline, tworzy i edytuje produkty, ponownie zamykana i uruchamiana offline, ten sam snapshot i pending changes są odtwarzane, sieć wraca i autoryzacja udaje się, pending operations synchronizują bez utraty/deduplicacji/resurrection, finalny stan jest zgodny na drugim urządzeniu.
+  - Dodatkowy wariant: po accumulation offline operations następuje wznowienie sieci i definitywna odmowa; snapshot jest zablokowany na warstwie danych, operations nie są transmitowane i pozostają izolowane od personal/local data.
   - Wspierać istniejące Vitest/RTL i Emulator Suite; nie dodawać nowych zależności bez uzasadnienia.
+
+- [x] **T-50** 🔍 Audyt offline startup, authentication recovery i repository switching:
+  - Potwierdzić pełny startup, restaurację Auth, weryfikację dostępu, wybór repozytorium, network recovery i wpływ na outbox.
+  - Rozróżnić `initializing`, trwałą sesję Auth, `authorization-pending`, `unauthorized`, Dexie i Firestore.
+  - Potwierdzić, że błąd `unavailable` w serwerowej weryfikacji nie jest definitywną odmową i że brak zdarzeń `online` nie uruchamia retry.
+  - Audyt obejmuje dokumentację `spec.md`, `architecture.md`, `plan.md` i `tasks.md`; nie zmienia implementacji ani testów.
+  - Kryteria: opis potwierdzonego startup sequence, root cause, izolacji danych, ryzyk, brakującej coverage i docelowej architektury; wynik udokumentowany w SDD.
+
+- [x] **T-51** Auth recovery i serwerowa reautoryzacja po reconnect:
+  - Zależy od T-50 i T-31a.
+  - Wprowadzić osobne stany trwałej sesji, `authorization-pending`, błędu technicznego i definitywnej odmowy.
+  - Po zdarzeniu `online` lub trwałym błędzie sieci ponawiać serwerową weryfikację `users/{uid}` i członkostwa przez `getDocFromServer`.
+  - Dopiero po potwierdzeniu uprawnień przełączać na `FirestoreRepository` dla aktualnego account/household; blokować stare subskrypcje i opóźnione wyniki.
+  - Włączyć lokalne odczyty/writes matching shared snapshot i household outbox przed serwerową autoryzacją.
+  - Nie aktywować remote `FirestoreRepository`, listenerów ani transmitowania outboxa przed serwerowym potwierdzeniem.
+  - Lokalny shared snapshot i pending operations mogą być przywrócone i edytowane podczas `authorization-pending`; ich dostępność nie aktywuje remote auth/sync.
+  - Zachować komunikat o braku dostępu dla definitywnych deny i nie pokazywać go dla błędów technicznych.
+  - Nie używać `navigator.onLine` jako dowodu dostępności Firebase ani `fromCache` jako dowodu autoryzacji.
+  - Kryteria: offline start przywraca trwałą Firebase identity i matching snapshot; reconnect ponawia weryfikację bez odświeżania; authorized → remote shared; unauthorized → brak shared access; technical failure → authorization-pending ze snapshotem i lokalnym outboxem; stale async result nie może nadpisać account/household.
+  - Testy: `useAuth`, `useActiveRepository`, `useRepositoryQuery`, race account/household, technical/unavailable, permission-denied i manualny restart PWA.
+
+- [ ] **T-52** Persistent shared snapshot gospodarstwa w Dexie:
+  - Zależy od T-51 i od osobnego audytu/migracji schematu Dexie.
+  - Dodać dedykowany account/household-scoped snapshot produktów i kategorii, oddzielony od personalnego `DexieRepository`.
+  - Zapisywać snapshot wyłącznie po potwierdzonych serwerowych snapshotach Firestore i zachować `accountId`, `householdId`, `lastConfirmedAt` oraz stale status.
+  - Traktować snapshot jako immutable confirmed base; nigdy nie nadpisywać go offline operationami.
+  - Household-scoped outbox i snapshot pozostają lokalnie dostępne podczas authorization-pending i odtwarzają się po PWA restart.
+  - Widok listy musi być deterministyczną projekcją `snapshot + matching pending operations`, z osobno identyfikowalnymi operations.
+  - Po acknowledged synchronization umożliwić aktualizację snapshotu ze state serwera i usunięcie zakończonych operations; zachować konflikty rewizji.
+  - Przy restarcie PWA odtwarzać tylko matching snapshot; bez matching snapshotu nie inventować danych shared.
+  - Widok offline rzutuje snapshot z outboxem dla dokładnego account/household i nie ukrywa pending operations stale server data.
+  - Nie kopiować osobnej listy Dexie do snapshotu ani do Firestore.
+  - Kryteria: PWA restart odtwarza shared snapshot, switch/ logout nie ujawnia starego snapshotu, snapshot nie jest personal listą i pending changes są widoczne nad snapshotem.
+  - Testy: schema/migration, restart, account switch, household switch, brak snapshotu, snapshot stale, outbox projection.
+
+- [ ] **T-53** Gating outboxa i synchronizacja po reautoryzacji:
+  - Zależy od T-51, T-52, T-45 i T-46.
+  - Retry outboxa uruchamiać wyłącznie po successful server-side authorization i aktywnym matching household.
+  - Wznowić synchronize po autoryzacji; reconcile server state ze immutable snapshotem i pending operations bez rebasing stale ani automatycznego merge'u stale.
+  - Po acknowledged synchronization zaktualizować confirmed snapshot ze serwerowego state i usunąć odpowiednie pending operations.
+  - Zachować create/edit/soft-delete, create→edit, create→delete, edit→delete, wiele edycji i deterministic operation IDs.
+  - Po definitywnej odmowie zatrzymać wysyłkę, preserve outbox i uniemożliwić dalsze shared access.
+  - Kryteria: nie wysłano pending operations przed autoryzacją, retry po reconnect, partial failure/restart i no resurrection zachowują protected behavior.
+  - Testy: Emulator Suite/RTL dla reconnect, conflicts, reload, retry, account switch i dwóch urządzeń.
+
+- [ ] **T-54** Izolacja cached shared data i regresje offline:
+  - Zależy od T-51, T-52 i T-53.
+  - Zdefiniować cleanup i block policy dla logout, account switch, household switch i revoked access.
+  - Odmiana technical/network failure: matching shared snapshot i outbox pozostają dostępne lokalnie, transmisja jest zablokowana i authorization verification jest retryowana.
+  - Odmiana definitywnej serwerowej deny: zablokować snapshot na warstwie danych, nie transmitować żadnej pending operation i pozostawić operation izolowane od personal local data.
+  - Jedno konto nie może odczytać ani wysłać snapshotu/outboxa poprzedniego account/household.
+  - Ujawnić, że w czasie offline nie można wykryć odwołania allowlisty lub członkostwa; dopiero serwerowa reautoryzacja może odkryć definitywny deny.
+  - Zapobiec late async data, leak starych subscriptions i pokazaniu snapshotu poprzedniego account/household.
+  - Zachować osobny personal Dexie oraz shared snapshot/outbox bez automatycznej migracji.
+  - Kryteria: User A logout/User B login nie przełącza snapshotu ani outboxa; revoked access nie synchronizuje; stale snapshot nie jest proof authorization.
+  - Testy: unit/RTL, Emulator Suite i ręczny test dwóch urządzeń/PWA restart.
 
 ## Faza 5 — Utrzymanie
 

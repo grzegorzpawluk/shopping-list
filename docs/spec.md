@@ -54,8 +54,36 @@ Priorytet: **M** = MVP, **S** = synchronizacja, **N** = nice to have.
 | FR-21 | Pierwsze zasilenie gospodarstwa: domyślne kategorie są tworzone, gdy gospodarstwo nie ma jeszcze kategorii; lokalne produkty i kategorie są przenoszone wyłącznie przez potwierdzoną migrację Dexie → Firestore. | S |
 | FR-22 | Formularze produktów pokazują walidację pola w miejscu, z czerwonym obramowaniem, czytelnym komunikatem, dostępnością i stabilnym układem mobilnym. | M |
 | FR-23 | Konflikt edycji produktu pokazuje wersję serwerową i oczekującą wersję użytkownika oraz umożliwia jawne zachowanie jednej lub ręczne połączenie wartości z ponowną atomową weryfikacją rewizji. | S |
+| FR-24 | Uruchomienie PWA offline rozróżnia stan logowania, trwałą sesję, oczekiwanie na autoryzację i potwierdzony brak dostępu; poprzednio autoryzowany użytkownik może odtworzyć ostatni lokalny snapshot właściwego gospodarstwa po restarcie PWA. Błąd sieci nie powoduje automatycznego przejścia na trwałą sesję lokalną jako definitywnego wylogowania. Po powrocie sieci aplikacja automatycznie ponawia weryfikację dostępu i synchronizację bez odświeżania strony, ale synchronizacja uruchamia się dopiero po potwierdzeniu serwerowym. Dane osobiste i współdzielone pozostają izolowane, a Dexie nie jest kopiowany do gospodarstwa bez świadomej migracji. | S |
 
 ## 6. Kryteria akceptacji
+
+### FR-24 — Offline startup i recovery
+
+- Start aplikacji z aktywną, trwałą sesją Firebase offline nie może być interpretowany jako brak użytkownika ani jako potwierdzona odmowa dostępu.
+- Jeśli sesja Firebase jest znana, a serwerowa weryfikacja `users/{uid}` i członkostwa nie może zostać wykonana, aplikacja może lokalnie przywrócić matching shared snapshot i household-scoped outbox, lecz nie aktywuje remote `FirestoreRepository` ani nie transmituje pending operations.
+- Lokalne dostęp do snapshotu i zapis outboxa nie są potwierdzeniem bieżącej autoryzacji.
+- Po zadziałaniu przeglądarkowego zdarzenia `online` aplikacja ponawia weryfikację dostępu bez wymagania odświeżenia strony.
+- Dopiero po serwerowym potwierdzeniu `email_verified`, allowlisty i członkostwa aplikacja aktywuje `FirestoreRepository` dla właściwego `accountId` i `householdId`.
+- Błąd sieciowy lub techniczny nie musi zostawiać użytkownika zalogowanego w Firestore, ale nie może oznaczać go jako `unauthorized`.
+- Połączenie przeglądarki nie jest dowodem dostępności Firebase. Firebase może pozostać niedostępne i musi zostać obsłużone przez ponowienie/autoryzację oraz stan synchronizacji, bez czerwonego stanu offline wywodzonego z domysłu.
+- Dla wcześniej zalogowanej sesji współdzielonej aplikacja może korzystać z lokalnie dostępnych danych Dexie/outboxa i nie może automatycznie zastąpić ich danymi lokalnymi lub innym gospodarstwem.
+- Lokalne dane użytkownika bez sesji nie są automatycznie mergowane ani migrowane do Firestore.
+- Oczekujące operacje zachowują stabilny identyfikator operacji, `accountId`, `householdId`, bazową wersję i kolejność; ponowienie po reconnect nie może wysłać ich do niewłaściwego gospodarstwa.
+- Dane listy współdzielonej są projektowane jako dedykowany snapshot gospodarstwa, oddzielony od osobnego `DexieRepository`.
+- Snapshot jest kojarzony z dokładnym `accountId` i `householdId`, może przetrwać zamknięcie PWA i zawierać ostatni stan potwierdzony przez serwer, `lastConfirmedAt` oraz metadane owner scope.
+- Snapshot jest immutable confirmed base: lokalna edycja nie nadpisuje ani nie zmienia potwierdzonych wartości snapshotu.
+- Outbox reprezentuje lokalnie zamierzone, niepotwierdzone zmiany i zachowuje każdy operation stabilnie identyfikowalny; równoległe zmiany tego samego produktu zachowują istniejącą politykę rewizji i konfliktów.
+- Widok offline jest wyznaczany jako `ostatni potwierdzony shared snapshot + matching household-scoped pending outbox operations`; outbox nie zastępuje snapshotu i nie może służyć jako jedyne źródło rekonstrukcji pełnej listy.
+- Pending operation jest rzutowane nad odpowiednim produktem snapshotu; create, edit i soft delete pozostają osobno identyfikowalne i trwałe po restarcie PWA.
+- Po pomyślnej synchronizacji potwierdzony snapshot może zostać zastąpiony stanem serwerowym, a zakończone operation są usuwane z outboxa. Nieusunięte konflikty pozostają w outboxie i wymagają jawnej decyzji.
+- Tworzenie, edycja i soft delete nie mogą zostać wysłane do serwera przed ponowną serwerową weryfikacją autoryzacji.
+- Po powrocie sieci aplikacja najpierw weryfikuje autoryzację, następnie scala oczekujące operacje ze świeżym stanem serwera zgodnie z rewizją i ochroną konfliktów.
+- Występujący po ponownym połączeniu wynik `permission-denied` lub równoważna definitywna odmowa serwerowa blokuje shared snapshot na warstwie danych aplikacji, nie tylko w UI; zatrzymuje synchronizację i nie transmituje żadnych pending operations.
+- Pending operations po definitywnej odmowie pozostają izolowane od personal local data i nie mogą zostać wysłane przez inne konto.
+- Opróżnienie lub dalsze recovery oczekujących operations wymaga jawnego, autoryzowanego procesu; aplikacja nie scala ich automatycznie z local-only data.
+- W przypadku błędu sieciowego lub technicznego aplikacja może nadal prezentować ostatni shared snapshot jako stale/offline i retryuje weryfikację później.
+- Podczas offline nie można rozstrzygnąć, czy pozwolenie lub członkostwo zostały odwołane; ograniczenie musi być jawnie traktowane jako możliwe ryzyko.
 
 ### FR-5 — Kategorie
 

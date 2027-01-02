@@ -9,8 +9,15 @@ export interface AuthenticatedUser {
   householdId: string
 }
 
+export interface PendingAuthenticatedUser {
+  email: string
+  uid: string
+  householdId: string | null
+}
+
 export type AuthState =
-  | { status: 'loading' | 'local'; user: null }
+  | { status: 'loading' | 'local' | 'unauthorized'; user: null }
+  | { status: 'authorization-pending'; user: PendingAuthenticatedUser }
   | { status: 'authenticated'; user: AuthenticatedUser }
 
 type VerificationStage =
@@ -214,6 +221,28 @@ function isTemporaryFirestoreFailure(code: string): boolean {
   ].includes(code)
 }
 
+function getCachedHouseholdId(uid: string): string | null {
+  try {
+    const householdId = window.localStorage.getItem(
+      `firebase-auth:last-household:${uid}`,
+    )
+    return householdId && householdId.length > 0 ? householdId : null
+  } catch {
+    return null
+  }
+}
+
+function cacheHouseholdId(uid: string, householdId: string): void {
+  try {
+    window.localStorage.setItem(
+      `firebase-auth:last-household:${uid}`,
+      householdId,
+    )
+  } catch {
+    // The verified auth state remains usable without persistent cache.
+  }
+}
+
 export function useAuth() {
   const [authState, setAuthState] = useState<AuthState>(() => ({
     status: isFirebaseConfigured() ? 'loading' : 'local',
@@ -225,6 +254,8 @@ export function useAuth() {
   const authRef = useRef<Auth | null>(null)
   const authChangeVersion = useRef(0)
   const preserveAccessDeniedOnSignOut = useRef(false)
+  const retryVerificationRef = useRef<(() => void) | null>(null)
+  const retryTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!isFirebaseConfigured()) {
@@ -233,6 +264,7 @@ export function useAuth() {
 
     let active = true
     let unsubscribe: (() => void) | undefined
+    let handleOnline: (() => void) | undefined
 
     void Promise.all([import('../../data/firebase'), import('firebase/auth')])
       .then(([{ getFirebaseServices }, firebaseAuth]) => {
@@ -248,96 +280,140 @@ export function useAuth() {
             active && authChangeVersion.current === changeVersion
 
           if (!user) {
-            setAuthState({ status: 'local', user: null })
+            retryVerificationRef.current = null
+            if (retryTimerRef.current !== null) {
+              window.clearTimeout(retryTimerRef.current)
+              retryTimerRef.current = null
+            }
             if (preserveAccessDeniedOnSignOut.current) {
               preserveAccessDeniedOnSignOut.current = false
+              setAuthState({ status: 'unauthorized', user: null })
             } else {
+              setAuthState({ status: 'local', user: null })
               setError(null)
             }
             return
           }
 
           preserveAccessDeniedOnSignOut.current = false
-          setAuthState({ status: 'loading', user: null })
           setError(null)
+          const pendingUser = {
+            email: user.email ?? '',
+            uid: user.uid,
+            householdId: getCachedHouseholdId(user.uid),
+          }
+          setAuthState({
+            status: 'authorization-pending',
+            user: pendingUser,
+          })
+
           const accessError = getAccessError(user)
           if (accessError || user.email === null) {
-            const message = accessError ?? strings.authNotAllowed
-            setAuthState({ status: 'local', user: null })
-            setError(message)
-            void (async () => {
-              try {
-                await firebaseAuth.signOut(auth)
-              } catch (signOutError: unknown) {
-                if (isCurrent()) {
-                  logFirebaseDiagnostic(
-                    'auth.automatic-sign-out',
-                    getErrorCode(signOutError),
-                  )
-                  setError(strings.authAutomaticSignOutFailed)
-                }
+            setAuthState({ status: 'unauthorized', user: null })
+            setError(accessError ?? strings.authNotAllowed)
+            preserveAccessDeniedOnSignOut.current = true
+            void firebaseAuth.signOut(auth).catch((signOutError: unknown) => {
+              if (isCurrent()) {
+                logFirebaseDiagnostic(
+                  'auth.automatic-sign-out',
+                  getErrorCode(signOutError),
+                )
               }
-            })()
+            })
             return
           }
 
-          void (async () => {
-            const verification = await verifyHouseholdAccess(user, isCurrent)
-            if (
-              ('kind' in verification && verification.kind === 'stale') ||
-              !isCurrent()
-            ) {
+          const runVerification = () => {
+            if (!isCurrent()) {
               return
             }
+            void (async () => {
+              const verification = await verifyHouseholdAccess(
+                user,
+                isCurrent,
+              )
+              if (
+                ('kind' in verification && verification.kind === 'stale') ||
+                !isCurrent()
+              ) {
+                return
+              }
 
-            if (verification.allowed) {
-              setError(null)
+              if (retryTimerRef.current !== null) {
+                window.clearTimeout(retryTimerRef.current)
+                retryTimerRef.current = null
+              }
+
+              if (verification.allowed) {
+                cacheHouseholdId(user.uid, verification.householdId)
+                setError(null)
+                setAuthState({
+                  status: 'authenticated',
+                  user: {
+                    email: user.email!,
+                    uid: user.uid,
+                    householdId: verification.householdId,
+                  },
+                })
+                return
+              }
+
+              logFirebaseDiagnostic(
+                verification.stage,
+                verification.code,
+                verification.kind,
+              )
+
+              if (
+                verification.kind === 'access-denied' ||
+                verification.code === 'permission-denied'
+              ) {
+                setAuthState({ status: 'unauthorized', user: null })
+                setError(strings.authNotAllowed)
+                preserveAccessDeniedOnSignOut.current = true
+                void firebaseAuth.signOut(auth).catch((signOutError: unknown) => {
+                  preserveAccessDeniedOnSignOut.current = false
+                  if (isCurrent()) {
+                    logFirebaseDiagnostic(
+                      'auth.automatic-sign-out',
+                      getErrorCode(signOutError),
+                    )
+                  }
+                })
+                return
+              }
+
               setAuthState({
-                status: 'authenticated',
+                status: 'authorization-pending',
                 user: {
                   email: user.email!,
                   uid: user.uid,
-                  householdId: verification.householdId,
+                  householdId: getCachedHouseholdId(user.uid),
                 },
               })
-              return
-            }
+              setError(
+                isTemporaryFirestoreFailure(verification.code)
+                  ? strings.authVerificationUnavailable
+                  : strings.authVerificationFailed,
+              )
 
-            logFirebaseDiagnostic(
-              verification.stage,
-              verification.code,
-              verification.kind,
-            )
-
-            if (
-              verification.kind === 'access-denied' ||
-              verification.code === 'permission-denied'
-            ) {
-              setAuthState({ status: 'local', user: null })
-              setError(strings.authNotAllowed)
-              preserveAccessDeniedOnSignOut.current = true
-              try {
-                await firebaseAuth.signOut(auth)
-              } catch (signOutError: unknown) {
-                preserveAccessDeniedOnSignOut.current = false
-                if (isCurrent()) {
-                  logFirebaseDiagnostic(
-                    'auth.automatic-sign-out',
-                    getErrorCode(signOutError),
-                  )
-                }
+              if (typeof window !== 'undefined') {
+                retryTimerRef.current = window.setTimeout(() => {
+                  retryTimerRef.current = null
+                  retryVerificationRef.current?.()
+                }, 15_000)
               }
-              return
-            }
+            })()
+          }
 
-            setAuthState({ status: 'local', user: null })
-            setError(
-              isTemporaryFirestoreFailure(verification.code)
-                ? strings.authVerificationUnavailable
-                : strings.authVerificationFailed,
-            )
-          })()
+          retryVerificationRef.current = runVerification
+          runVerification()
         })
+
+        handleOnline = () => {
+          retryVerificationRef.current?.()
+        }
+        window.addEventListener('online', handleOnline)
       })
       .catch((firebaseError: unknown) => {
         if (active) {
@@ -353,6 +429,14 @@ export function useAuth() {
     return () => {
       active = false
       authChangeVersion.current += 1
+      retryVerificationRef.current = null
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = null
+      }
+      if (handleOnline) {
+        window.removeEventListener('online', handleOnline)
+      }
       unsubscribe?.()
       authRef.current = null
     }

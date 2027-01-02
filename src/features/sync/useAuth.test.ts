@@ -195,7 +195,7 @@ describe('useAuth', () => {
     act(() => authMocks.emitAuthState(createUser()))
 
     await waitFor(() => {
-      expect(result.current.status).toBe('local')
+      expect(result.current.status).toBe('unauthorized')
       expect(result.current.error).toBe(strings.authNotAllowed)
       expect(authMocks.signOut).toHaveBeenCalledOnce()
     })
@@ -305,7 +305,7 @@ describe('useAuth', () => {
       await waitFor(() =>
         expect(result.current.error).toBe(strings.authVerificationUnavailable),
       )
-      expect(result.current.status).toBe('local')
+      expect(result.current.status).toBe('authorization-pending')
       expect(authMocks.signOut).not.toHaveBeenCalled()
       expect(diagnostic).toHaveBeenCalledWith(
         'Firebase authentication/access verification failed',
@@ -317,6 +317,30 @@ describe('useAuth', () => {
       )
     },
   )
+
+  it('reverifies authorization on the browser online event without refresh', async () => {
+    configureFirebase()
+    authMocks.getDoc.mockRejectedValueOnce({ code: 'unavailable' })
+    const { useAuth } = await import('./useAuth')
+    const { result } = renderHook(() => useAuth())
+    await waitFor(() =>
+      expect(authMocks.onAuthStateChanged).toHaveBeenCalledOnce(),
+    )
+
+    act(() => authMocks.emitAuthState(createUser()))
+
+    await waitFor(() =>
+      expect(result.current.status).toBe('authorization-pending'),
+    )
+    const readsBeforeOnline = authMocks.getDoc.mock.calls.length
+    act(() => window.dispatchEvent(new Event('online')))
+
+    await waitFor(() =>
+      expect(result.current.status).toBe('authenticated'),
+    )
+    expect(result.current.user?.householdId).toBe('household-1')
+    expect(authMocks.getDoc.mock.calls.length).toBeGreaterThan(readsBeforeOnline)
+  })
 
   it('keeps the account local without signing out for an unexpected Firestore error', async () => {
     configureFirebase()
@@ -332,7 +356,7 @@ describe('useAuth', () => {
     await waitFor(() =>
       expect(result.current.error).toBe(strings.authVerificationFailed),
     )
-    expect(result.current.status).toBe('local')
+    expect(result.current.status).toBe('authorization-pending')
     expect(authMocks.signOut).not.toHaveBeenCalled()
   })
 

@@ -798,7 +798,8 @@ function ItemListContent({
                     <span className="truncate">{strings.sharedList}</span>
                   </h3>
                   <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {auth.status === 'loading'
+                    {auth.status === 'loading' ||
+                    auth.status === 'authorization-pending'
                       ? strings.checkingAccount
                       : activeRepository instanceof FirestoreRepository
                         ? strings.sharedList
@@ -839,7 +840,8 @@ function ItemListContent({
                       {strings.signOut}
                     </button>
                   </>
-                ) : auth.status === 'loading' ? (
+                ) : auth.status === 'loading' ||
+                  auth.status === 'authorization-pending' ? (
                   <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
                     {strings.sharedListLocalDescription}
                   </p>
